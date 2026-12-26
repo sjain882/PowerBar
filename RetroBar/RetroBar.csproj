@@ -60,4 +60,24 @@
     <Resource Include="Resources\start9x.png" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <AutoRestartRetroBar Condition="'$(AutoRestartRetroBar)' == '' and '$(CI)' != 'true'">true</AutoRestartRetroBar>
+  </PropertyGroup>
+
+  <Target Name="StopRetroBarBeforeBuild"
+          BeforeTargets="BeforeBuild;BeforeClean"
+          Condition="'$(TargetFramework)' != '' and '$(DesignTimeBuild)' != 'true' and '$(AutoRestartRetroBar)' == 'true' and !$(MSBuildProjectName.EndsWith('_wpftmp'))">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\Stop-RetroBarForBuild.ps1&quot; -TargetExe &quot;$(TargetDir)$(AssemblyName).exe&quot; -MarkerFile &quot;$(ProjectDir)$(IntermediateOutputPath)relaunch-retrobar.flag&quot;"
+          StandardOutputImportance="High"
+          IgnoreExitCode="true" />
+  </Target>
+
+  <Target Name="RestartRetroBarAfterBuild"
+          AfterTargets="Build"
+          Condition="'$(TargetFramework)' != '' and '$(DesignTimeBuild)' != 'true' and '$(AutoRestartRetroBar)' == 'true' and !$(MSBuildProjectName.EndsWith('_wpftmp'))">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\Start-RetroBarAfterBuild.ps1&quot; -TargetExe &quot;$(TargetDir)$(AssemblyName).exe&quot; -MarkerFile &quot;$(ProjectDir)$(IntermediateOutputPath)relaunch-retrobar.flag&quot;"
+          StandardOutputImportance="High"
+          IgnoreExitCode="true" />
+  </Target>
+
 </Project>

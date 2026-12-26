@@ -113,3 +113,22 @@ You may need to adjust some Open-Shell Menu settings for the best compatibility 
 
 - Controls > Windows Key opens > Open-Shell Menu
 - Menu Look > Align start menu to working area
+
+## Building
+
+### Prerequisites
+- Visual Studio 2026 (with the **.NET desktop development** workload) or the .NET 10 SDK on Windows
+
+### Build commands
+- **Visual Studio 2026:** Open `RetroBar.sln` and build (`Ctrl+Shift+B`) or rebuild as normal.
+- **CLI (.NET 10):**
+  ```powershell
+  dotnet build RetroBar/RetroBar.csproj -f net10.0-windows
+  ```
+
+### Automatic stop & restart on build
+MSBuild pre-build and post-build targets in `RetroBar/RetroBar.csproj` invoke `scripts/Stop-RetroBarForBuild.ps1` and `scripts/Start-RetroBarAfterBuild.ps1` automatically during local builds (both Visual Studio 2026 and `dotnet build`):
+
+- Before building or cleaning, if a running `RetroBar.exe` matches the exact target output path (for example `RetroBar\bin\Debug\net10.0-windows\RetroBar.exe`), it is stopped so MSBuild can overwrite the binary without file-lock errors. Any separately installed RetroBar running from another path is left untouched.
+- After the build succeeds, if that matching output executable was stopped before the build, it is automatically restarted. If a build fails, the relaunch marker is preserved so the next successful build restarts it.
+- Design-time builds and CI builds (`CI=true`) skip these targets automatically. To disable this behavior manually for a build, pass `-p:AutoRestartRetroBar=false`.
