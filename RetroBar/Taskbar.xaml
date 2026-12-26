@@ -150,10 +150,10 @@
                       FontWeight="Bold"
                       Visibility="Collapsed" />
             <StaticResourceExtension ResourceKey="LockTaskbarMenuItem" />
+            <StaticResourceExtension ResourceKey="ExitMenuItem" />
             <MenuItem x:Name="RestartMenuItem"
                       Header="{DynamicResource restart_retrobar}"
                       Click="RestartMenuItem_Click" />
-            <StaticResourceExtension ResourceKey="ExitMenuItem" />
             <StaticResourceExtension ResourceKey="PropertiesMenuItem" />
         </ContextMenu>
     </appbar:AppBarWindow.ContextMenu>
