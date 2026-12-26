@@ -6,6 +6,7 @@
     <s:String x:Key="taskbar_tab">Taskbar</s:String>
     <s:String x:Key="advanced_tab">Advanced</s:String>
     <s:String x:Key="powerbar_tab">Powerbar</s:String>
+    <s:String x:Key="powerbar_misc_tab">PowerBar (Misc)</s:String>
     <s:String x:Key="taskbar_appearance">Taskbar appearance</s:String>
     <s:String x:Key="notification_area">Notification area</s:String>
     <s:String x:Key="notify_icons_heading">Notify icons</s:String>
@@ -99,6 +100,8 @@
     <s:String x:Key="debug_logging">Enable _debug logging</s:String>
     <s:String x:Key="check_for_updates">Check for u_pdates</s:String>
     <s:String x:Key="show_exit_menu_item">Show E_xit option in right-click menu</s:String>
+    <s:String x:Key="enable_powerbar_misc">_Enable PowerBar (Misc) features</s:String>
+    <s:String x:Key="show_restart_menu_item">Show _Restart option in right-click menu</s:String>
     <s:String x:Key="show_end_task_button">Show End task option in _right-click menu</s:String>
     <s:String x:Key="slide_taskbar_buttons">Slid_e taskbar buttons</s:String>
     <s:String x:Key="show_clock_seconds">S_how seconds in the clock</s:String>

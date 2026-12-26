@@ -671,6 +671,24 @@
                     </GroupBox>
                 </StackPanel>
             </TabItem>
+            <TabItem Header="{DynamicResource powerbar_misc_tab}">
+                <StackPanel Orientation="Vertical"
+                            Margin="10"
+                            MinHeight="{Binding ElementName=FirstTabContent, Path=ActualHeight}">
+                    <CheckBox x:Name="cbEnablePowerBarMisc"
+                              IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=EnablePowerBarMisc, UpdateSourceTrigger=PropertyChanged}">
+                        <Label Content="{DynamicResource enable_powerbar_misc}" />
+                    </CheckBox>
+                    <GroupBox IsEnabled="{Binding Source={x:Static Settings:Settings.Instance}, Path=EnablePowerBarMisc, UpdateSourceTrigger=PropertyChanged}">
+                        <StackPanel Orientation="Vertical">
+                            <CheckBox x:Name="cbShowRestartMenuItem"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=ShowRestartMenuItem, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource show_restart_menu_item}" />
+                            </CheckBox>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
         </TabControl>
         <StackPanel Orientation="Horizontal"
                     HorizontalAlignment="Right"

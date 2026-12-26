@@ -537,6 +537,20 @@ namespace RetroBar.Utilities
             get => _darkTheme;
             set => Set(ref _darkTheme, value);
         }
+
+        private bool _enablePowerBarMisc = true;
+        public bool EnablePowerBarMisc
+        {
+            get => _enablePowerBarMisc;
+            set => Set(ref _enablePowerBarMisc, value);
+        }
+
+        private bool _showRestartMenuItem = true;
+        public bool ShowRestartMenuItem
+        {
+            get => _showRestartMenuItem;
+            set => Set(ref _showRestartMenuItem, value);
+        }
         #endregion
         
         #region Old Properties

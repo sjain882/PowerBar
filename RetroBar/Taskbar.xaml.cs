@@ -507,7 +507,8 @@ namespace RetroBar
                 UpdateAvailableMenuItem.Visibility = Visibility.Visible;
             }
 
-            if (NativeMethods.GetAsyncKeyState((int)System.Windows.Forms.Keys.ShiftKey) < 0 && Settings.Instance.ShowExitMenuItem)
+            if ((Settings.Instance.EnablePowerBarMisc && Settings.Instance.ShowRestartMenuItem) ||
+                (NativeMethods.GetAsyncKeyState((int)System.Windows.Forms.Keys.ShiftKey) < 0 && Settings.Instance.ShowExitMenuItem))
             {
                 RestartMenuItem.Visibility = Visibility.Visible;
             }
