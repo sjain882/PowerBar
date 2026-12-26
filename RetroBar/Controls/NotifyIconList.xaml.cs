@@ -59,7 +59,7 @@ namespace RetroBar.Controls
                 }
                 collectionView?.Refresh();
             }
-            else if (e.PropertyName == nameof(Settings.InvertIconsMode) || e.PropertyName == nameof(Settings.InvertNotifyIcons) || e.PropertyName == nameof(Settings.NotifyIconOrder))
+            else if (e.PropertyName == nameof(Settings.InvertIconsMode) || e.PropertyName == nameof(Settings.InvertNotifyIcons) || e.PropertyName == nameof(Settings.NotifyIconOrder) || e.PropertyName == Settings.EffectiveThemePropertyName)
             {
                 // Reload icons
                 collectionView?.Refresh();

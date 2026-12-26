@@ -34,15 +34,22 @@ namespace RetroBar.Utilities
         public bool MigrationPerformed { get => _migrationPerformed; }
         public event PropertyChangedEventHandler PropertyChanged;
 
+        public const string EffectiveThemePropertyName = "EffectiveTheme";
+
         // This should not be used directly! Unfortunately it must be public for JsonSerializer.
         public Settings()
         {
             PropertyChanged += Settings_PropertyChanged;
         }
 
+        public void NotifyEffectiveThemeChanged()
+        {
+            OnPropertyChanged(EffectiveThemePropertyName);
+        }
+
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (_isInitializing)
+            if (_isInitializing || e.PropertyName == EffectiveThemePropertyName)
             {
                 return;
             }
@@ -509,6 +516,27 @@ namespace RetroBar.Utilities
             get => _highlightNotifyIconsOnClick;
             set => Set(ref _highlightNotifyIconsOnClick, value);
         }
+
+        private ThemeOverrideOption _themeOverride = ThemeOverrideOption.System;
+        public ThemeOverrideOption ThemeOverride
+        {
+            get => _themeOverride;
+            set => SetEnum(ref _themeOverride, value);
+        }
+
+        private string _lightTheme = "Flat Light";
+        public string LightTheme
+        {
+            get => _lightTheme;
+            set => Set(ref _lightTheme, value);
+        }
+
+        private string _darkTheme = "Flat Dark";
+        public string DarkTheme
+        {
+            get => _darkTheme;
+            set => Set(ref _darkTheme, value);
+        }
         #endregion
         
         #region Old Properties
@@ -601,6 +629,14 @@ namespace RetroBar.Utilities
         AlwaysHide,
         AlwaysShow,
         Remove
+    }
+
+    public enum ThemeOverrideOption
+    {
+        Disable,
+        System,
+        Light,
+        Dark
     }
     #endregion
 

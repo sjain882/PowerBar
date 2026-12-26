@@ -157,7 +157,7 @@ namespace RetroBar
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(Settings.Theme))
+            if (e.PropertyName == Settings.EffectiveThemePropertyName)
             {
                 bool newTransparency = AppBarMode == AppBarMode.AutoHide || (Application.Current.FindResource("AllowsTransparency") as bool? ?? false);
 
@@ -355,7 +355,7 @@ namespace RetroBar
 
             if ((msg == (int)NativeMethods.WM.SYSCOLORCHANGE || 
                     msg == (int)NativeMethods.WM.SETTINGCHANGE) && 
-                Settings.Instance.Theme.StartsWith(DictionaryManager.THEME_DEFAULT))
+                _dictionaryManager.GetEffectiveTheme().StartsWith(DictionaryManager.THEME_DEFAULT))
             {
                 handled = true;
 
@@ -365,6 +365,11 @@ namespace RetroBar
             else if (msg == (int)NativeMethods.WM.SETTINGCHANGE && wParam == (IntPtr)NativeMethods.SPI.SETWORKAREA && Settings.Instance.ShowMultiMon)
             {
                 windowManager.NotifyWorkAreaChange();
+            }
+
+            if (msg == (int)NativeMethods.WM.SETTINGCHANGE && Settings.Instance.ThemeOverride == ThemeOverrideOption.System)
+            {
+                _dictionaryManager.RefreshThemeIfChanged();
             }
 
             return IntPtr.Zero;

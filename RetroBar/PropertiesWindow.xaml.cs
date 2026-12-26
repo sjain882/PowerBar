@@ -84,6 +84,7 @@ namespace RetroBar
             LoadOSSupport();
             LoadRows();
             LoadThemes();
+            UpdateThemeOverrideUI();
             LoadWidth();
             LoadAppInfo();
             LoadClockActions();
@@ -98,9 +99,13 @@ namespace RetroBar
                 OnPropertyChanged(nameof(IsLocked));
                 LoadPreviewHeight();
             }
-            else if (e.PropertyName == nameof(Settings.Theme))
+            else if (e.PropertyName == Settings.EffectiveThemePropertyName)
             {
                 LoadPreviewHeight();
+            }
+            else if (e.PropertyName == nameof(Settings.ThemeOverride))
+            {
+                UpdateThemeOverrideUI();
             }
             else if (e.PropertyName == nameof(Settings.Language))
             {
@@ -203,11 +208,26 @@ namespace RetroBar
             sldTaskbarWidth.Maximum = Settings.Instance.TaskbarWidthLimit;
         }
 
+        private System.Windows.Controls.ComboBox[] GetThemeComboBoxes()
+        {
+            return new[] { cboThemeSelect, cboLightThemeSelect, cboDarkThemeSelect };
+        }
+
+        private void UpdateThemeOverrideUI()
+        {
+            bool isOverridden = Settings.Instance.ThemeOverride != ThemeOverrideOption.Disable;
+            cboThemeSelect.Visibility = isOverridden ? Visibility.Collapsed : Visibility.Visible;
+            cboThemeSelectOverridden.Visibility = isOverridden ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private void LoadThemes()
         {
             foreach (var theme in _dictionaryManager.GetThemes())
             {
-                cboThemeSelect.Items.Add(theme);
+                foreach (var comboBox in GetThemeComboBoxes())
+                {
+                    comboBox.Items.Add(theme);
+                }
             }
             try
             {
@@ -232,9 +252,12 @@ namespace RetroBar
             string newTheme = Path.GetFileNameWithoutExtension(e.FullPath);
             Dispatcher.BeginInvoke(() => 
             {
-                if (!cboThemeSelect.Items.Contains(newTheme))
+                foreach (var comboBox in GetThemeComboBoxes())
                 {
-                    cboThemeSelect.Items.Add(newTheme);
+                    if (!comboBox.Items.Contains(newTheme))
+                    {
+                        comboBox.Items.Add(newTheme);
+                    }
                 }
             });
         }
@@ -244,13 +267,16 @@ namespace RetroBar
             string removedTheme = Path.GetFileNameWithoutExtension(e.FullPath);
             Dispatcher.BeginInvoke(() =>
             {
-                if (cboThemeSelect.Items.Contains(removedTheme))
+                foreach (var comboBox in GetThemeComboBoxes())
                 {
-                    if (cboThemeSelect.SelectedItem is string selected && selected == removedTheme)
+                    if (comboBox.Items.Contains(removedTheme))
                     {
-                        cboThemeSelect.SelectedIndex = 0;
+                        if (comboBox.SelectedItem is string selected && selected == removedTheme)
+                        {
+                            comboBox.SelectedIndex = 0;
+                        }
+                        comboBox.Items.Remove(removedTheme);
                     }
-                    cboThemeSelect.Items.Remove(removedTheme);
                 }
             });
         }
@@ -261,17 +287,20 @@ namespace RetroBar
             string newTheme = Path.GetFileNameWithoutExtension(e.FullPath);
             Dispatcher.BeginInvoke(() =>
             {
-                if (cboThemeSelect.Items.Contains(removedTheme))
+                foreach (var comboBox in GetThemeComboBoxes())
                 {
-                    if (cboThemeSelect.SelectedItem is string selected && selected == removedTheme)
+                    if (comboBox.Items.Contains(removedTheme))
                     {
-                        cboThemeSelect.SelectedIndex = 0;
+                        if (comboBox.SelectedItem is string selected && selected == removedTheme)
+                        {
+                            comboBox.SelectedIndex = 0;
+                        }
+                        comboBox.Items.Remove(removedTheme);
                     }
-                    cboThemeSelect.Items.Remove(removedTheme);
-                }
-                if (!cboThemeSelect.Items.Contains(newTheme))
-                {
-                    cboThemeSelect.Items.Add(newTheme);
+                    if (!comboBox.Items.Contains(newTheme))
+                    {
+                        comboBox.Items.Add(newTheme);
+                    }
                 }
             });
         }
@@ -384,6 +413,14 @@ namespace RetroBar
             availableClockActions.RemoveAt((int)ClockClickOption.OpenNotificationCenter);
             availableClockActions.RemoveAt((int)ClockClickOption.OpenModernCalendar);
             cboClockAction.ItemsSource = availableClockActions;
+        }
+
+        private void CboThemeOverride_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboThemeOverride.SelectedItem == null)
+            {
+                cboThemeOverride.SelectedValue = cboThemeOverride.Items[(int)Settings.Instance.ThemeOverride];
+            }
         }
 
         private void CboEdgeSelect_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

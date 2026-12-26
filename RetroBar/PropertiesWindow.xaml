@@ -242,6 +242,13 @@
                                 </Label>
                                 <ComboBox x:Name="cboThemeSelect"
                                           SelectedValue="{Binding Source={x:Static Settings:Settings.Instance}, Path=Theme, UpdateSourceTrigger=PropertyChanged}" />
+                                <ComboBox x:Name="cboThemeSelectOverridden"
+                                          IsEnabled="False"
+                                          Visibility="Collapsed"
+                                          SelectedIndex="0"
+                                          ToolTip="{DynamicResource theme_overridden_text}">
+                                    <ComboBoxItem Content="{DynamicResource theme_overridden_text}" />
+                                </ComboBox>
                             </DockPanel>
                             <DockPanel>
                                 <Label VerticalAlignment="Center"
@@ -630,6 +637,36 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=HighlightNotifyIconsOnClick, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource highlight_notify_icons_on_click}" />
                             </CheckBox>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="{DynamicResource system_theme_switching_heading}">
+                        <StackPanel Orientation="Vertical">
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboThemeOverride}">
+                                    <AccessText Text="{DynamicResource theme_override_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboThemeOverride"
+                                          ItemsSource="{DynamicResource theme_override_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=ThemeOverride, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboThemeOverride_SelectionChanged" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboLightThemeSelect}">
+                                    <AccessText Text="{DynamicResource allocated_light_theme_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboLightThemeSelect"
+                                          SelectedValue="{Binding Source={x:Static Settings:Settings.Instance}, Path=LightTheme, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboDarkThemeSelect}">
+                                    <AccessText Text="{DynamicResource allocated_dark_theme_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboDarkThemeSelect"
+                                          SelectedValue="{Binding Source={x:Static Settings:Settings.Instance}, Path=DarkTheme, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>

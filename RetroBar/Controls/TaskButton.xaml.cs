@@ -310,7 +310,7 @@ namespace RetroBar.Controls
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(Settings.Theme))
+            if (e.PropertyName == Settings.EffectiveThemePropertyName)
             {
                 SetStyle();
             }

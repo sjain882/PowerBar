@@ -5,6 +5,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using ManagedShell.Common.Logging;
+using Microsoft.Win32;
 
 namespace RetroBar.Utilities
 {
@@ -22,16 +24,54 @@ namespace RetroBar.Utilities
         private const string THEME_FOLDER = "Themes";
         private const string THEME_EXT = DICT_EXT;
 
+        private string _currentTheme;
+
         public DictionaryManager()
         {
             Settings.Instance.PropertyChanged += Settings_PropertyChanged;
+            SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+        }
+
+        public string GetEffectiveTheme()
+        {
+            string theme = Settings.Instance.ThemeOverride switch
+            {
+                ThemeOverrideOption.Light => Settings.Instance.LightTheme,
+                ThemeOverrideOption.Dark => Settings.Instance.DarkTheme,
+                ThemeOverrideOption.System => IsSystemLightTheme() ? Settings.Instance.LightTheme : Settings.Instance.DarkTheme,
+                _ => Settings.Instance.Theme,
+            };
+
+            return string.IsNullOrEmpty(theme) ? THEME_DEFAULT : theme;
+        }
+
+        private static bool IsSystemLightTheme()
+        {
+            try
+            {
+                using RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                object value = key?.GetValue("SystemUsesLightTheme") ?? key?.GetValue("AppsUseLightTheme");
+                if (value is int intValue)
+                {
+                    return intValue != 0;
+                }
+            }
+            catch (Exception e)
+            {
+                ShellLogger.Warning($"DictionaryManager: Unable to read Windows theme setting from registry: {e.Message}");
+            }
+
+            return true;
         }
 
         public void SetThemeFromSettings()
         {
+            string theme = GetEffectiveTheme();
+            _currentTheme = theme;
+
             SetTheme(THEME_DEFAULT);
 
-            if (Settings.Instance.Theme.StartsWith(THEME_DEFAULT))
+            if (theme.StartsWith(THEME_DEFAULT))
             {
                 SetSystemThemeParams();
             }
@@ -40,9 +80,19 @@ namespace RetroBar.Utilities
                 ClearSystemThemeParams();
             }
 
-            if (Settings.Instance.Theme != THEME_DEFAULT)
+            if (theme != THEME_DEFAULT)
             {
-                SetTheme(Settings.Instance.Theme);
+                SetTheme(theme);
+            }
+
+            Settings.Instance.NotifyEffectiveThemeChanged();
+        }
+
+        public void RefreshThemeIfChanged()
+        {
+            if (GetEffectiveTheme() != _currentTheme)
+            {
+                SetThemeFromSettings();
             }
         }
 
@@ -195,21 +245,33 @@ namespace RetroBar.Utilities
             return dictionaries;
         }
 
+        private void SystemEvents_UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category == UserPreferenceCategory.General && Settings.Instance.ThemeOverride == ThemeOverrideOption.System)
+            {
+                Application.Current?.Dispatcher.BeginInvoke(RefreshThemeIfChanged);
+            }
+        }
+
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(Settings.Language))
             {
                 SetLanguageFromSettings();
             }
-            if (e.PropertyName == nameof(Settings.Theme))
+            else if (e.PropertyName == nameof(Settings.Theme) ||
+                     e.PropertyName == nameof(Settings.ThemeOverride) ||
+                     e.PropertyName == nameof(Settings.LightTheme) ||
+                     e.PropertyName == nameof(Settings.DarkTheme))
             {
-                SetThemeFromSettings();
+                RefreshThemeIfChanged();
             }
         }
 
         public void Dispose()
         {
             Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
+            SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
         }
     }
 }

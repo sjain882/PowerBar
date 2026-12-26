@@ -86,7 +86,7 @@ namespace RetroBar
                     RenderOptions.ProcessRenderMode = RenderMode.Default;
                 }
             }
-            else if (e.PropertyName == nameof(Settings.Theme) || e.PropertyName == nameof(Settings.TaskbarScale))
+            else if (e.PropertyName == Settings.EffectiveThemePropertyName || e.PropertyName == nameof(Settings.TaskbarScale))
             {
                 setTaskIconSize();
             }
