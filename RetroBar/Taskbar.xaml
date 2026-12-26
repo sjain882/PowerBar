@@ -99,8 +99,8 @@
                         <StaticResourceExtension ResourceKey="TaskManagerMenuItem" />
                         <Separator />
                         <StaticResourceExtension ResourceKey="LockTaskbarMenuItem" />
-                        <StaticResourceExtension ResourceKey="PropertiesMenuItem" />
                         <StaticResourceExtension ResourceKey="ExitMenuItem" />
+                        <StaticResourceExtension ResourceKey="PropertiesMenuItem" />
                     </ContextMenu>
                 </GroupBox.ContextMenu>
                 <DockPanel.Dock>
@@ -150,12 +150,12 @@
                       FontWeight="Bold"
                       Visibility="Collapsed" />
             <StaticResourceExtension ResourceKey="LockTaskbarMenuItem" />
-            <StaticResourceExtension ResourceKey="PropertiesMenuItem" />
             <MenuItem x:Name="RestartMenuItem"
                       Header="{DynamicResource restart_retrobar}"
                       Click="RestartMenuItem_Click"
                       Visibility="Collapsed" />
             <StaticResourceExtension ResourceKey="ExitMenuItem" />
+            <StaticResourceExtension ResourceKey="PropertiesMenuItem" />
         </ContextMenu>
     </appbar:AppBarWindow.ContextMenu>
 </appbar:AppBarWindow>
