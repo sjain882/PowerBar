@@ -538,20 +538,6 @@ namespace RetroBar.Utilities
             set => Set(ref _darkTheme, value);
         }
 
-        private bool _enablePowerBarMisc = true;
-        public bool EnablePowerBarMisc
-        {
-            get => _enablePowerBarMisc;
-            set => Set(ref _enablePowerBarMisc, value);
-        }
-
-        private bool _showRestartMenuItem = true;
-        public bool ShowRestartMenuItem
-        {
-            get => _showRestartMenuItem;
-            set => Set(ref _showRestartMenuItem, value);
-        }
-
         private SearchButtonPositionOption _searchButtonPosition = SearchButtonPositionOption.Disabled;
         public SearchButtonPositionOption SearchButtonPosition
         {

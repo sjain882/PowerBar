@@ -152,8 +152,7 @@
             <StaticResourceExtension ResourceKey="LockTaskbarMenuItem" />
             <MenuItem x:Name="RestartMenuItem"
                       Header="{DynamicResource restart_retrobar}"
-                      Click="RestartMenuItem_Click"
-                      Visibility="Collapsed" />
+                      Click="RestartMenuItem_Click" />
             <StaticResourceExtension ResourceKey="ExitMenuItem" />
             <StaticResourceExtension ResourceKey="PropertiesMenuItem" />
         </ContextMenu>
