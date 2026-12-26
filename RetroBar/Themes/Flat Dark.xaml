@@ -694,13 +694,15 @@
 				<Setter Property="BorderBrush"
 						Value="{DynamicResource ButtonHoverBorder}" />
 			</Trigger>
+			
+			<!-- Pressed instead of hover -->
 
 			<DataTrigger Binding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
 						 Value="Pressed">
 				<Setter Property="Background"
-						Value="{DynamicResource ButtonPressedBackground}" />
+						Value="{DynamicResource ButtonHoverBackground}" />
 				<Setter Property="BorderBrush"
-						Value="{DynamicResource ButtonPressedBorder}" />
+						Value="{DynamicResource ButtonHoverBorder}" />
 			</DataTrigger>
 		</Style.Triggers>
 	</Style>
