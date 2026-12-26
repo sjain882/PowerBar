@@ -551,6 +551,13 @@ namespace RetroBar.Utilities
             get => _showRestartMenuItem;
             set => Set(ref _showRestartMenuItem, value);
         }
+
+        private SearchButtonPositionOption _searchButtonPosition = SearchButtonPositionOption.Disabled;
+        public SearchButtonPositionOption SearchButtonPosition
+        {
+            get => _searchButtonPosition;
+            set => SetEnum(ref _searchButtonPosition, value);
+        }
         #endregion
         
         #region Old Properties
@@ -651,6 +658,15 @@ namespace RetroBar.Utilities
         System,
         Light,
         Dark
+    }
+
+    public enum SearchButtonPositionOption
+    {
+        Disabled,
+        RightOfStart,
+        LeftOfStart,
+        UnderStart,
+        AboveStart
     }
     #endregion
 

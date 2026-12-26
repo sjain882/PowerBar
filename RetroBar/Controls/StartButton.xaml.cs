@@ -40,6 +40,7 @@ namespace RetroBar.Controls
         public StartButton()
         {
             InitializeComponent();
+            UpdateSearchButtonLayout();
 
             pendingOpenTimer = new DispatcherTimer(DispatcherPriority.Background);
             pendingOpenTimer.Interval = new TimeSpan(0, 0, 0, 1);
@@ -61,6 +62,88 @@ namespace RetroBar.Controls
                     closeFloatingStart();
                 }
             }
+            else if (e.PropertyName == nameof(Settings.SearchButtonPosition))
+            {
+                UpdateSearchButtonLayout();
+            }
+        }
+
+        private void UpdateSearchButtonLayout()
+        {
+            switch (Settings.Instance.SearchButtonPosition)
+            {
+                case SearchButtonPositionOption.RightOfStart:
+                    TopRow.Height = new GridLength(1, GridUnitType.Star);
+                    BottomRow.Height = GridLength.Auto;
+                    LeftColumn.Width = new GridLength(1, GridUnitType.Star);
+                    RightColumn.Width = new GridLength(1, GridUnitType.Star);
+                    Grid.SetRow(Start, 0);
+                    Grid.SetColumn(Start, 0);
+                    Grid.SetRow(Search, 0);
+                    Grid.SetColumn(Search, 1);
+                    Start.Tag = null;
+                    Search.Tag = null;
+                    Search.Visibility = Visibility.Visible;
+                    break;
+                case SearchButtonPositionOption.LeftOfStart:
+                    TopRow.Height = new GridLength(1, GridUnitType.Star);
+                    BottomRow.Height = GridLength.Auto;
+                    LeftColumn.Width = new GridLength(1, GridUnitType.Star);
+                    RightColumn.Width = new GridLength(1, GridUnitType.Star);
+                    Grid.SetRow(Search, 0);
+                    Grid.SetColumn(Search, 0);
+                    Grid.SetRow(Start, 0);
+                    Grid.SetColumn(Start, 1);
+                    Start.Tag = null;
+                    Search.Tag = null;
+                    Search.Visibility = Visibility.Visible;
+                    break;
+                case SearchButtonPositionOption.UnderStart:
+                    TopRow.Height = new GridLength(1, GridUnitType.Star);
+                    BottomRow.Height = new GridLength(1, GridUnitType.Star);
+                    LeftColumn.Width = new GridLength(1, GridUnitType.Star);
+                    RightColumn.Width = GridLength.Auto;
+                    Grid.SetRow(Start, 0);
+                    Grid.SetColumn(Start, 0);
+                    Grid.SetRow(Search, 1);
+                    Grid.SetColumn(Search, 0);
+                    Start.Tag = "Stacked";
+                    Search.Tag = "Stacked";
+                    Search.Visibility = Visibility.Visible;
+                    break;
+                case SearchButtonPositionOption.AboveStart:
+                    TopRow.Height = new GridLength(1, GridUnitType.Star);
+                    BottomRow.Height = new GridLength(1, GridUnitType.Star);
+                    LeftColumn.Width = new GridLength(1, GridUnitType.Star);
+                    RightColumn.Width = GridLength.Auto;
+                    Grid.SetRow(Search, 0);
+                    Grid.SetColumn(Search, 0);
+                    Grid.SetRow(Start, 1);
+                    Grid.SetColumn(Start, 0);
+                    Start.Tag = "Stacked";
+                    Search.Tag = "Stacked";
+                    Search.Visibility = Visibility.Visible;
+                    break;
+                default:
+                    TopRow.Height = new GridLength(1, GridUnitType.Star);
+                    BottomRow.Height = GridLength.Auto;
+                    LeftColumn.Width = new GridLength(1, GridUnitType.Star);
+                    RightColumn.Width = GridLength.Auto;
+                    Grid.SetRow(Start, 0);
+                    Grid.SetColumn(Start, 0);
+                    Grid.SetRow(Search, 0);
+                    Grid.SetColumn(Search, 1);
+                    Start.Tag = null;
+                    Search.Tag = null;
+                    Search.Visibility = Visibility.Collapsed;
+                    break;
+            }
+        }
+
+        private void Search_OnClick(object sender, RoutedEventArgs e)
+        {
+            Host?.SetTrayHost();
+            ShellHelper.ShowStartSearchMenu();
         }
 
         public void SetStartMenuState(bool opened)

@@ -350,6 +350,9 @@
     <BitmapImage x:Key="StartIconImage"
                  UriSource="../Resources/startflat.png" />
 
+    <BitmapImage x:Key="SearchIconImage"
+                 UriSource="../Resources/searchflat.png" />
+
     <Style TargetType="Image"
            x:Key="StartIcon"
            BasedOn="{StaticResource StartIcon}">
@@ -359,6 +362,19 @@
                 Value="13" />
         <Setter Property="Margin"
                 Value="0" />
+    </Style>
+
+    <Style TargetType="Image"
+           x:Key="SearchIcon"
+           BasedOn="{StaticResource SearchIcon}">
+        <Setter Property="Width"
+                Value="15" />
+        <Setter Property="Height"
+                Value="15" />
+        <Setter Property="Margin"
+                Value="0" />
+        <Setter Property="RenderOptions.BitmapScalingMode"
+                Value="HighQuality" />
     </Style>
 
     <Style TargetType="TextBlock"
@@ -375,6 +391,7 @@
     </Style>
 
     <ToolTip x:Key="StartButtonTip" Content="{DynamicResource start_button_tip}"/>
+    <ToolTip x:Key="SearchButtonTip" Content="{DynamicResource search_button_tip}"/>
 
 <Style TargetType="ToggleButton"
        x:Key="StartButton"
@@ -457,6 +474,89 @@
                                  Value="Vertical">
                         <Setter TargetName="BottomRightBorder" Property="Padding" Value="28,2" />
                     </DataTrigger>
+
+                    <Trigger Property="Tag" Value="Stacked">
+                        <Setter TargetName="Content" Property="VerticalAlignment" Value="Center" />
+                        <Setter TargetName="Content" Property="Margin" Value="7,0" />
+                    </Trigger>
+
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+
+<Style TargetType="Button"
+       x:Key="SearchButton"
+       BasedOn="{StaticResource SearchButton}">
+
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="0"/>
+
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="Button">
+
+                <Border Background="Transparent"
+                        SnapsToDevicePixels="True"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        Padding="0">
+
+                    <Border BorderThickness="0"
+                            BorderBrush="{DynamicResource ButtonBorder}"
+                            x:Name="ButtonBorder"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch">
+
+                        <Border BorderThickness="0"
+                                BorderBrush="{DynamicResource ButtonLight}"
+                                x:Name="TopLeftBorder"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch">
+
+                            <Border BorderThickness="0"
+                                    BorderBrush="{DynamicResource ButtonShadow}"
+                                    Background="{DynamicResource StartButtonBackground}"
+                                    x:Name="BottomRightBorder"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch">
+
+                                <ContentPresenter x:Name="Content"
+                                                  Margin="7,5"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Top"/>
+                            </Border>
+                        </Border>
+                    </Border>
+                </Border>
+
+                <ControlTemplate.Triggers>
+
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource StartButtonHoverBorder}" />
+                        <Setter TargetName="TopLeftBorder" Property="BorderBrush" Value="{DynamicResource StartButtonHoverBorderLight}" />
+                        <Setter TargetName="BottomRightBorder" Property="BorderBrush" Value="{DynamicResource StartButtonHoverBorderShadow}" />
+                        <Setter TargetName="BottomRightBorder" Property="Background" Value="{DynamicResource StartButtonHoverBackground}" />
+                    </Trigger>
+
+                    <Trigger Property="IsPressed" Value="True">
+                        <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource StartButtonPressedBorder}" />
+                        <Setter TargetName="TopLeftBorder" Property="BorderBrush" Value="{DynamicResource StartButtonPressedBorderShadow}" />
+                        <Setter TargetName="BottomRightBorder" Property="BorderBrush" Value="{DynamicResource StartButtonPressedBorderLight}" />
+                        <Setter TargetName="BottomRightBorder" Property="Background" Value="{DynamicResource StartButtonPressedBackground}" />
+                    </Trigger>
+
+                    <DataTrigger Binding="{Binding Path=Orientation, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                 Value="Vertical">
+                        <Setter TargetName="BottomRightBorder" Property="Padding" Value="28,2" />
+                    </DataTrigger>
+
+                    <Trigger Property="Tag" Value="Stacked">
+                        <Setter TargetName="Content" Property="VerticalAlignment" Value="Center" />
+                        <Setter TargetName="Content" Property="Margin" Value="7,0" />
+                    </Trigger>
 
                 </ControlTemplate.Triggers>
             </ControlTemplate>

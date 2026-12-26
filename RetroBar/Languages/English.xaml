@@ -11,6 +11,7 @@
     <s:String x:Key="notification_area">Notification area</s:String>
     <s:String x:Key="notify_icons_heading">Notify icons</s:String>
     <s:String x:Key="system_theme_switching_heading">System theme switching</s:String>
+    <s:String x:Key="start_button_heading">Start button</s:String>
     <s:String x:Key="general_heading">General</s:String>
     <s:String x:Key="clock_heading">Clock</s:String>
     <s:String x:Key="autostart">Automatically start at _logon</s:String>
@@ -28,6 +29,14 @@
     </x:Array>
     <s:String x:Key="allocated_light_theme_text">Allocated _light theme:</s:String>
     <s:String x:Key="allocated_dark_theme_text">Allocated _dark theme:</s:String>
+    <s:String x:Key="search_button_position_text">Search _button:</s:String>
+    <x:Array x:Key="search_button_position_values" Type="s:String">
+        <s:String>Disabled</s:String>
+        <s:String>Right of Start</s:String>
+        <s:String>Left of Start</s:String>
+        <s:String>Under Start</s:String>
+        <s:String>Above Start</s:String>
+    </x:Array>
     <s:String x:Key="location_text">Locat_ion:</s:String>
     <s:String x:Key="location_tip">Change the taskbar location on screen.</s:String>
     <x:Array x:Key="location_values" Type="s:String">
@@ -140,6 +149,7 @@
     <s:String x:Key="start_button_tip_98">Click here to begin.</s:String>
     <s:String x:Key="start_button_tip">Click here to begin</s:String>
     <s:String x:Key="start_button_tip_vista">Start</s:String>
+    <s:String x:Key="search_button_tip">Search</s:String>
 
     <s:String x:Key="retrobar_title">RetroBar Taskbar</s:String>
     <s:String x:Key="toolbars">_Toolbars</s:String>

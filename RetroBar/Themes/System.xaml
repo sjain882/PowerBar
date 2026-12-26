@@ -32,6 +32,22 @@
     <BitmapImage x:Key="StartIconImage"
                  UriSource="../Resources/start9x.png" />
 
+    <DrawingImage x:Key="SearchIconImage">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 L 16,0 L 16,16 L 0,16 Z" />
+                <GeometryDrawing Geometry="M 6.5,2 A 4.5,4.5 0 1 0 6.5,11 A 4.5,4.5 0 1 0 6.5,2 Z M 9.8,9.8 L 14,14">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.5"
+                             StartLineCap="Round"
+                             EndLineCap="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
     <BitmapImage x:Key="ShowDesktopIconImageSmall"
                  UriSource="../Resources/desktop95-sm.png" />
     <BitmapImage x:Key="ShowDesktopIconImageLarge"
@@ -578,6 +594,7 @@
     </Style>
 
     <ToolTip x:Key="StartButtonTip" Content="{DynamicResource start_button_tip}" />
+    <ToolTip x:Key="SearchButtonTip" Content="{DynamicResource search_button_tip}" />
     <ToolTip x:Key="ShowDesktopButtonTip" Content="{DynamicResource show_desktop_tip}" />
     <Style TargetType="MenuItem"
            x:Key="ShowDesktopItem">
@@ -650,6 +667,84 @@
                                     Property="Margin"
                                     Value="1,1,-1,-1" />
                         </Trigger>
+                        <Trigger Property="IsPressed"
+                                 Value="True">
+                            <Setter TargetName="ButtonOuterBottomBorder"
+                                    Property="BorderBrush"
+                                    Value="{DynamicResource ButtonHighlight}" />
+                            <Setter TargetName="ButtonOuterTopBorder"
+                                    Property="BorderBrush"
+                                    Value="{DynamicResource ButtonDarkShadow}" />
+                            <Setter TargetName="ButtonInnerBottomBorder"
+                                    Property="BorderBrush"
+                                    Value="{DynamicResource ButtonLight}" />
+                            <Setter TargetName="ButtonInnerTopBorder"
+                                    Property="BorderBrush"
+                                    Value="{DynamicResource ButtonShadow}" />
+                            <Setter TargetName="Content"
+                                    Property="Margin"
+                                    Value="1,1,-1,-1" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Path=Orientation, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                     Value="Vertical">
+                            <DataTrigger.Setters>
+                                <Setter TargetName="ButtonPaddingBorder"
+                                        Property="Padding"
+                                        Value="2,2,2,0" />
+                            </DataTrigger.Setters>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="Button"
+           x:Key="SearchButton">
+        <Setter Property="OverridesDefaultStyle"
+                Value="True" />
+        <Setter Property="Background"
+                Value="{DynamicResource ButtonFace}" />
+        <Setter Property="Foreground"
+                Value="{DynamicResource ButtonForeground}" />
+        <Setter Property="HorizontalAlignment"
+                Value="Stretch" />
+        <Setter Property="VerticalAlignment"
+                Value="Stretch" />
+        <Setter Property="BorderThickness"
+                Value="0,0,1,1" />
+        <Setter Property="FocusVisualStyle"
+                Value="{x:Null}" />
+        <Setter Property="Padding"
+                Value="2,2,0,2" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent"
+                            x:Name="ButtonPaddingBorder"
+                            Padding="{TemplateBinding Padding}">
+                        <Border BorderThickness="{TemplateBinding BorderThickness}"
+                                BorderBrush="{DynamicResource ButtonDarkShadow}"
+                                x:Name="ButtonOuterBottomBorder">
+                            <Border BorderThickness="1,1,0,0"
+                                    BorderBrush="{DynamicResource ButtonHighlight}"
+                                    x:Name="ButtonOuterTopBorder">
+                                <Border BorderThickness="0,0,1,1"
+                                        BorderBrush="{DynamicResource ButtonShadow}"
+                                        x:Name="ButtonInnerBottomBorder">
+                                    <Border BorderThickness="1,1,0,0"
+                                            BorderBrush="{DynamicResource ButtonLight}"
+                                            Background="{TemplateBinding Background}"
+                                            Padding="4,1"
+                                            x:Name="ButtonInnerTopBorder">
+                                        <ContentPresenter Name="Content"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center" />
+                                    </Border>
+                                </Border>
+                            </Border>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
                         <Trigger Property="IsPressed"
                                  Value="True">
                             <Setter TargetName="ButtonOuterBottomBorder"
@@ -811,6 +906,21 @@
                 Value="0,0,2,0" />
         <Setter Property="Source"
                 Value="{DynamicResource StartIconImage}" />
+    </Style>
+
+    <Style TargetType="Image"
+           x:Key="SearchIcon"
+           BasedOn="{StaticResource TaskIcon}">
+        <Setter Property="Width"
+                Value="15" />
+        <Setter Property="Height"
+                Value="15" />
+        <Setter Property="Margin"
+                Value="0" />
+        <Setter Property="RenderOptions.BitmapScalingMode"
+                Value="HighQuality" />
+        <Setter Property="Source"
+                Value="{DynamicResource SearchIconImage}" />
     </Style>
 
     <Style TargetType="Image"

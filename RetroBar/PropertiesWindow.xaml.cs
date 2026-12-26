@@ -423,6 +423,14 @@ namespace RetroBar
             }
         }
 
+        private void CboSearchButtonPosition_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboSearchButtonPosition.SelectedItem == null)
+            {
+                cboSearchButtonPosition.SelectedValue = cboSearchButtonPosition.Items[(int)Settings.Instance.SearchButtonPosition];
+            }
+        }
+
         private void CboEdgeSelect_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             if (cboEdgeSelect.SelectedItem == null)

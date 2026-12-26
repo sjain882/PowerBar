@@ -669,6 +669,20 @@
                             </DockPanel>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="{DynamicResource start_button_heading}">
+                        <StackPanel Orientation="Vertical">
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboSearchButtonPosition}">
+                                    <AccessText Text="{DynamicResource search_button_position_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboSearchButtonPosition"
+                                          ItemsSource="{DynamicResource search_button_position_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=SearchButtonPosition, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboSearchButtonPosition_SelectionChanged" />
+                            </DockPanel>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
             </TabItem>
             <TabItem Header="{DynamicResource powerbar_misc_tab}">
