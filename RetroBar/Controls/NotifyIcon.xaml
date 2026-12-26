@@ -9,7 +9,6 @@
         <Border x:Name="NotifyIconBorder"
                 Style="{DynamicResource NotifyIconOuterBorder}"
                 ToolTip="{Binding Path=Title}"
-                Padding="0"
                 Margin="0"
                 MouseUp="NotifyIcon_OnMouseUp"
                 MouseDown="NotifyIcon_OnMouseDown"
@@ -21,7 +20,6 @@
             <!-- Inner Border: Top & Left Edges Only -->
             <Border x:Name="NotifyIconInnerBorder"
                     Style="{DynamicResource NotifyIconInnerBorder}"
-                    Padding="1"
                     Margin="0">
 
                 <Image Source="{Binding Path=Icon, Mode=OneWay}"
