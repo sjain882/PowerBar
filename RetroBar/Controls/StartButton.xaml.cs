@@ -221,7 +221,7 @@ namespace RetroBar.Controls
         {
             bool useFloatingStartButton = Application.Current.FindResource("UseFloatingStartButton") as bool? ?? false;
 
-            if (!useFloatingStartButton || Visibility != Visibility.Visible) return;
+            if (!useFloatingStartButton || Visibility != Visibility.Visible || PresentationSource.FromVisual(Start) == null) return;
 
             if (floatingStartButton == null)
             {
@@ -277,7 +277,7 @@ namespace RetroBar.Controls
         public void UpdateFloatingStartCoordinates()
         {
             // Can't get our coordinates if we aren't visible.
-            if (!IsVisible || floatingStartButton == null) return;
+            if (!IsVisible || floatingStartButton == null || PresentationSource.FromVisual(Start) == null) return;
 
             floatingStartButton.SetPosition(getButtonRect());
         }
@@ -297,6 +297,26 @@ namespace RetroBar.Controls
                 0, 0, 0, 0,
                 (int)NativeMethods.SetWindowPosFlags.SWP_NOSIZE | (int)NativeMethods.SetWindowPosFlags.SWP_NOMOVE | (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE);
             }
+            else
+            {
+                // Ensure the floating start button is truly topmost when restoring.
+                NativeMethods.SetWindowPos(
+                floatingStartButton.Handle,
+                (IntPtr)NativeMethods.WindowZOrder.HWND_TOPMOST,
+                0, 0, 0, 0,
+                (int)NativeMethods.SetWindowPosFlags.SWP_NOSIZE | (int)NativeMethods.SetWindowPosFlags.SWP_NOMOVE | (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE);
+            }
+        }
+
+        public void UpdateFloatingStartVisible(bool visible)
+        {
+            if (floatingStartButton == null || visible)
+            {
+                Opacity = 1;
+                return;
+            }
+
+            Opacity = 0;
         }
 
         #endregion
