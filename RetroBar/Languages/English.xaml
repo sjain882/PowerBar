@@ -5,6 +5,7 @@
     <s:String x:Key="retrobar_properties">RetroBar Properties</s:String>
     <s:String x:Key="taskbar_tab">Taskbar</s:String>
     <s:String x:Key="advanced_tab">Advanced</s:String>
+    <s:String x:Key="powerbar_tab">Powerbar</s:String>
     <s:String x:Key="taskbar_appearance">Taskbar appearance</s:String>
     <s:String x:Key="notification_area">Notification area</s:String>
     <s:String x:Key="general_heading">General</s:String>
@@ -28,6 +29,7 @@
     <s:String x:Key="allow_font_smoothing">_Allow font smoothing</s:String>
     <s:String x:Key="allow_font_smoothing_menu">_Allow font smoothing in menus</s:String>
     <s:String x:Key="collapse_tray_icons">Collapse _notification area icons</s:String>
+    <s:String x:Key="highlight_notify_icons_on_hover">Highlight _notification area icons on hover</s:String>
     <s:String x:Key="customize">_Customize...</s:String>
     <s:String x:Key="show_input_language">Show the input _language</s:String>
     <s:String x:Key="show_clock">Show the cloc_k</s:String>

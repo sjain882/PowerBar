@@ -495,6 +495,13 @@ namespace RetroBar.Utilities
           get => _allowAlternateMaximizedAppearance;
           set => Set(ref _allowAlternateMaximizedAppearance, value);
         }
+
+        private bool _highlightNotifyIconsOnHover = true;
+        public bool HighlightNotifyIconsOnHover
+        {
+            get => _highlightNotifyIconsOnHover;
+            set => Set(ref _highlightNotifyIconsOnHover, value);
+        }
         #endregion
         
         #region Old Properties

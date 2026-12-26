@@ -35,6 +35,7 @@ namespace RetroBar
         }
         public bool IsLocked => Settings.Instance.LockTaskbar;
         public bool IsScaled => DpiScale > 1 || Settings.Instance.TaskbarScale > 1;
+        public bool HighlightNotifyIconsOnHover => Settings.Instance.HighlightNotifyIconsOnHover;
 
         private double _unlockedMargin;
         public double DesiredRowHeight { get; private set; }
@@ -236,6 +237,10 @@ namespace RetroBar
                 OnPropertyChanged(nameof(IsLocked));
                 PeekDuringAutoHide();
                 RecalculateSize();
+            }
+            else if (e.PropertyName == nameof(Settings.HighlightNotifyIconsOnHover))
+            {
+                OnPropertyChanged(nameof(HighlightNotifyIconsOnHover));
             }
             else if (e.PropertyName == nameof(Settings.RowCount))
             {

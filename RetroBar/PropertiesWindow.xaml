@@ -616,6 +616,20 @@
                     <StackPanel></StackPanel>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="{DynamicResource powerbar_tab}">
+                <StackPanel Orientation="Vertical"
+                            Margin="10"
+                            MinHeight="{Binding ElementName=FirstTabContent, Path=ActualHeight}">
+                    <GroupBox Header="{DynamicResource notification_area}">
+                        <StackPanel Orientation="Vertical">
+                            <CheckBox x:Name="cbHighlightNotifyIconsOnHover"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=HighlightNotifyIconsOnHover, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource highlight_notify_icons_on_hover}" />
+                            </CheckBox>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
         </TabControl>
         <StackPanel Orientation="Horizontal"
                     HorizontalAlignment="Right"
