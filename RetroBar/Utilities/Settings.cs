@@ -502,6 +502,13 @@ namespace RetroBar.Utilities
             get => _highlightNotifyIconsOnHover;
             set => Set(ref _highlightNotifyIconsOnHover, value);
         }
+
+        private bool _highlightNotifyIconsOnClick = false;
+        public bool HighlightNotifyIconsOnClick
+        {
+            get => _highlightNotifyIconsOnClick;
+            set => Set(ref _highlightNotifyIconsOnClick, value);
+        }
         #endregion
         
         #region Old Properties

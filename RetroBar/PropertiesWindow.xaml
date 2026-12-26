@@ -620,11 +620,15 @@
                 <StackPanel Orientation="Vertical"
                             Margin="10"
                             MinHeight="{Binding ElementName=FirstTabContent, Path=ActualHeight}">
-                    <GroupBox Header="{DynamicResource notification_area}">
+                    <GroupBox Header="{DynamicResource notify_icons_heading}">
                         <StackPanel Orientation="Vertical">
                             <CheckBox x:Name="cbHighlightNotifyIconsOnHover"
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=HighlightNotifyIconsOnHover, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource highlight_notify_icons_on_hover}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbHighlightNotifyIconsOnClick"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=HighlightNotifyIconsOnClick, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource highlight_notify_icons_on_click}" />
                             </CheckBox>
                         </StackPanel>
                     </GroupBox>
