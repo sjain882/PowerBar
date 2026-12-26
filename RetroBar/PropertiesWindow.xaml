@@ -689,6 +689,40 @@
                 <StackPanel Orientation="Vertical"
                             Margin="10"
                             MinHeight="{Binding ElementName=FirstTabContent, Path=ActualHeight}">
+                    <GroupBox Header="{DynamicResource stable_nightly_heading}"
+                              Margin="0,0,0,5">
+                        <StackPanel Orientation="Vertical">
+                            <Label Margin="0,2,0,2"
+                                   Target="{Binding ElementName=txtStableRetroBarPath}">
+                                <AccessText Text="{DynamicResource stable_retrobar_path}" />
+                            </Label>
+                            <TextBox x:Name="txtStableRetroBarPath"
+                                     Width="335"
+                                     HorizontalAlignment="Left"
+                                     Margin="0,0,0,4"
+                                     Text="{Binding Source={x:Static Settings:Settings.Instance}, Path=StableRetroBarPath, UpdateSourceTrigger=PropertyChanged}" />
+                            <Label Margin="0,2,0,2"
+                                   Target="{Binding ElementName=txtNightlyRetroBarPath}">
+                                <AccessText Text="{DynamicResource nightly_retrobar_path}" />
+                            </Label>
+                            <TextBox x:Name="txtNightlyRetroBarPath"
+                                     Width="335"
+                                     HorizontalAlignment="Left"
+                                     Margin="0,0,0,6"
+                                     Text="{Binding Source={x:Static Settings:Settings.Instance}, Path=NightlyRetroBarPath, UpdateSourceTrigger=PropertyChanged}" />
+                            <UniformGrid Columns="2"
+                                         Width="335"
+                                         HorizontalAlignment="Left"
+                                         Margin="0,0,0,5">
+                                <Button Content="{DynamicResource switch_to_stable}"
+                                        Margin="0,0,4,0"
+                                        Click="SwitchToStable_OnClick" />
+                                <Button Content="{DynamicResource switch_to_nightly}"
+                                        Margin="4,0,0,0"
+                                        Click="SwitchToNightly_OnClick" />
+                            </UniformGrid>
+                        </StackPanel>
+                    </GroupBox>
                     <CheckBox x:Name="cbEnablePowerBarMisc"
                               IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=EnablePowerBarMisc, UpdateSourceTrigger=PropertyChanged}">
                         <Label Content="{DynamicResource enable_powerbar_misc}" />

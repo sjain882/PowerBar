@@ -120,13 +120,19 @@ namespace RetroBar
             return new ShellManager(config);
         }
 
-        public void RestartApp()
+        public void RestartApp(string executablePath = null)
         {
             try
             {
+                string targetExe = string.IsNullOrWhiteSpace(executablePath)
+                    ? ExePath.GetExecutablePath()
+                    : executablePath;
+
                 // run the program again
                 Process current = new Process();
-                current.StartInfo.FileName = ExePath.GetExecutablePath();
+                current.StartInfo.FileName = targetExe;
+                current.StartInfo.WorkingDirectory = System.IO.Path.GetDirectoryName(targetExe);
+                current.StartInfo.UseShellExecute = true;
                 current.Start();
 
                 // close this instance

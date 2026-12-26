@@ -558,6 +558,20 @@ namespace RetroBar.Utilities
             get => _searchButtonPosition;
             set => SetEnum(ref _searchButtonPosition, value);
         }
+
+        private string _stableRetroBarPath = "%localappdata%\\Programs\\RetroBar\\RetroBar.exe";
+        public string StableRetroBarPath
+        {
+            get => _stableRetroBarPath;
+            set => Set(ref _stableRetroBarPath, value);
+        }
+
+        private string _nightlyRetroBarPath = "%userprofile%\\Coding\\CSharp\\PowerBar\\RetroBar\\bin\\Debug\\net10.0-windows\\RetroBar.exe";
+        public string NightlyRetroBarPath
+        {
+            get => _nightlyRetroBarPath;
+            set => Set(ref _nightlyRetroBarPath, value);
+        }
         #endregion
         
         #region Old Properties

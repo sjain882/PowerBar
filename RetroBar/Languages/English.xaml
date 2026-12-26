@@ -12,6 +12,7 @@
     <s:String x:Key="notify_icons_heading">Notify icons</s:String>
     <s:String x:Key="system_theme_switching_heading">System theme switching</s:String>
     <s:String x:Key="start_button_heading">Start button</s:String>
+    <s:String x:Key="stable_nightly_heading">Stable/Nightly</s:String>
     <s:String x:Key="general_heading">General</s:String>
     <s:String x:Key="clock_heading">Clock</s:String>
     <s:String x:Key="autostart">Automatically start at _logon</s:String>
@@ -111,6 +112,11 @@
     <s:String x:Key="show_exit_menu_item">Show E_xit option in right-click menu</s:String>
     <s:String x:Key="enable_powerbar_misc">_Enable PowerBar (Misc) features</s:String>
     <s:String x:Key="show_restart_menu_item">Show _Restart option in right-click menu</s:String>
+    <s:String x:Key="stable_retrobar_path">_Stable RetroBar path:</s:String>
+    <s:String x:Key="nightly_retrobar_path">_Nightly RetroBar path:</s:String>
+    <s:String x:Key="switch_to_stable">Switch to Stable</s:String>
+    <s:String x:Key="switch_to_nightly">Switch to Nightly</s:String>
+    <s:String x:Key="switch_exe_not_found_text">The specified RetroBar executable could not be found:&#x0a;{0}</s:String>
     <s:String x:Key="show_end_task_button">Show End task option in _right-click menu</s:String>
     <s:String x:Key="slide_taskbar_buttons">Slid_e taskbar buttons</s:String>
     <s:String x:Key="show_clock_seconds">S_how seconds in the clock</s:String>

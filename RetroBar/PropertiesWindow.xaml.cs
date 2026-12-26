@@ -531,5 +531,110 @@ namespace RetroBar
         {
             ShellHelper.ExecuteProcess("https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings#table");
         }
+
+        private void SwitchToStable_OnClick(object sender, RoutedEventArgs e)
+        {
+            SwitchToExecutable(Settings.Instance.StableRetroBarPath);
+        }
+
+        private void SwitchToNightly_OnClick(object sender, RoutedEventArgs e)
+        {
+            SwitchToExecutable(Settings.Instance.NightlyRetroBarPath);
+        }
+
+        private void SwitchToExecutable(string rawPath)
+        {
+            string expandedPath = Environment.ExpandEnvironmentVariables(rawPath ?? string.Empty).Trim().Trim('"');
+
+            if (string.IsNullOrWhiteSpace(expandedPath) || !File.Exists(expandedPath))
+            {
+                System.Windows.MessageBox.Show(
+                    string.Format((string)FindResource("switch_exe_not_found_text"), expandedPath),
+                    (string)FindResource("stable_nightly_heading"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            UpdateStartupShortcut(expandedPath);
+            ((App)System.Windows.Application.Current).RestartApp(expandedPath);
+        }
+
+        private static bool HasRegistryAutoStart()
+        {
+            try
+            {
+                using RegistryKey rKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false);
+                return rKey?.GetValue("RetroBar") != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void UpdateStartupShortcut(string targetExe)
+        {
+            string targetDir = Path.GetDirectoryName(targetExe) ?? string.Empty;
+            bool updatedAny = false;
+
+            try
+            {
+                string startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+                if (!string.IsNullOrEmpty(startupDir) && Directory.Exists(startupDir))
+                {
+                    Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                    if (shellType != null)
+                    {
+                        dynamic shell = Activator.CreateInstance(shellType);
+                        foreach (string lnkFile in Directory.GetFiles(startupDir, "*.lnk"))
+                        {
+                            string fileName = Path.GetFileNameWithoutExtension(lnkFile);
+                            dynamic shortcut = shell.CreateShortcut(lnkFile);
+                            string existingTarget = shortcut.TargetPath as string ?? string.Empty;
+
+                            bool isRetroBarLink =
+                                fileName.Contains("RetroBar", StringComparison.OrdinalIgnoreCase) ||
+                                fileName.Contains("PowerBar", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(Path.GetFileName(existingTarget), "RetroBar.exe", StringComparison.OrdinalIgnoreCase);
+
+                            if (isRetroBarLink)
+                            {
+                                shortcut.TargetPath = targetExe;
+                                shortcut.WorkingDirectory = targetDir;
+                                shortcut.Save();
+                                updatedAny = true;
+                            }
+                        }
+
+                        if (!updatedAny && !HasRegistryAutoStart())
+                        {
+                            string defaultLnk = Path.Combine(startupDir, "RetroBar.lnk");
+                            dynamic shortcut = shell.CreateShortcut(defaultLnk);
+                            shortcut.TargetPath = targetExe;
+                            shortcut.WorkingDirectory = targetDir;
+                            shortcut.Save();
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                ShellLogger.Error($"PropertiesWindow: Unable to update Startup shortcut: {e.Message}");
+            }
+
+            try
+            {
+                using RegistryKey rKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+                if (rKey?.GetValue("RetroBar") != null)
+                {
+                    rKey.SetValue("RetroBar", $"\"{targetExe}\"");
+                }
+            }
+            catch (Exception e)
+            {
+                ShellLogger.Error($"PropertiesWindow: Unable to update registry autorun setting: {e.Message}");
+            }
+        }
     }
 }
