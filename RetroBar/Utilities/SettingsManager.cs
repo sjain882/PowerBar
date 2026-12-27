@@ -38,9 +38,19 @@ namespace RetroBar.Utilities
             _fileName = fileName;
             _settings = defaultSettings;
 
+            if (!ShellHelper.Exists(_fileName))
+            {
+                ManagementExtensions.MigrateFromRetroBarIfNeeded();
+            }
+
             if (!LoadFromFile())
             {
                 ShellLogger.Info("SettingsManager: Using default settings");
+
+                if (!ShellHelper.Exists(_fileName))
+                {
+                    SaveToFile();
+                }
             }
         }
 
