@@ -60,6 +60,10 @@
     <SolidColorBrush x:Key="ToolTipBackground" Color="#fafafa"/>
     <SolidColorBrush x:Key="ToolTipForeground" Color="#000000"/>
 
+    <SolidColorBrush x:Key="BackdropHoverBackground" Color="#14000000"/>
+    <SolidColorBrush x:Key="BackdropActiveBackground" Color="#20000000"/>
+    <SolidColorBrush x:Key="BackdropPressedBackground" Color="#2A000000"/>
+
     <Style TargetType="ContentControl"
            x:Key="Taskbar"
            BasedOn="{StaticResource Taskbar}">
@@ -76,6 +80,14 @@
                             <ContentPresenter />
                         </Border>
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                     Value="True">
+                            <Setter TargetName="InnerBorder"
+                                    Property="Background"
+                                    Value="#01000000" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -88,16 +100,29 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="GroupBox">
-                    <Border BorderThickness="1"
+                    <Border x:Name="TrayOuterBorder"
+                            BorderThickness="1"
                             BorderBrush="{DynamicResource TrayBorder}"
                             Margin="0">
-                        <Border BorderThickness="0"
+                        <Border x:Name="TrayInnerBorder"
+                                BorderThickness="0"
                                 BorderBrush="{DynamicResource TrayInnerBorder}"
                                 Background="{DynamicResource TrayBackground}"
                                 Padding="2">
                             <ContentPresenter />
                         </Border>
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                     Value="True">
+                            <Setter TargetName="TrayOuterBorder"
+                                    Property="BorderBrush"
+                                    Value="Transparent" />
+                            <Setter TargetName="TrayInnerBorder"
+                                    Property="Background"
+                                    Value="Transparent" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -188,6 +213,11 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                         Value="True">
+                <Setter Property="Background"
+                        Value="Transparent" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Path=Orientation, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
                          Value="Vertical">
                 <DataTrigger.Setters>
@@ -271,6 +301,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                         Value="True">
+                <Setter Property="Background"
+                        Value="{DynamicResource BackdropActiveBackground}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style TargetType="Button"
@@ -450,6 +487,13 @@
 
                 <!-- Triggers (unchanged) -->
                 <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                 Value="True">
+                        <Setter TargetName="BottomRightBorder"
+                                Property="Background"
+                                Value="Transparent" />
+                    </DataTrigger>
+
                     <Trigger Property="IsMouseOver" Value="True">
                         <Setter TargetName="ButtonBorder"
                                 Property="BorderBrush"
@@ -553,6 +597,13 @@
                 </Border>
 
                 <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                 Value="True">
+                        <Setter TargetName="BottomRightBorder"
+                                Property="Background"
+                                Value="Transparent" />
+                    </DataTrigger>
+
                     <Trigger Property="IsMouseOver" Value="True">
                         <Setter TargetName="ButtonBorder"
                                 Property="BorderBrush"
@@ -645,6 +696,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                         Value="True">
+                <Setter Property="Background"
+                        Value="Transparent" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="TaskListScrollButton"
@@ -809,6 +867,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                         Value="True">
+                <Setter Property="Background"
+                        Value="Transparent" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 	
 	<Style TargetType="Border"
@@ -1026,5 +1091,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                         Value="True">
+                <Setter Property="Background"
+                        Value="Transparent" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

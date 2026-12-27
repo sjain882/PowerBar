@@ -683,6 +683,37 @@
                             </DockPanel>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="{DynamicResource backdrop_heading}">
+                        <StackPanel Orientation="Vertical">
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboBackdropMaterial}">
+                                    <AccessText Text="{DynamicResource backdrop_material_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboBackdropMaterial"
+                                          ItemsSource="{DynamicResource backdrop_material_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=BackdropMaterial, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboBackdropMaterial_SelectionChanged" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldBackdropThemeTint}">
+                                    <AccessText Text="{DynamicResource backdrop_theme_tint_text}" />
+                                </Label>
+                                <Slider x:Name="sldBackdropThemeTint"
+                                        Orientation="Horizontal"
+                                        IsSnapToTickEnabled="True"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=BackdropThemeTint, UpdateSourceTrigger=PropertyChanged}"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="5"
+                                        TickPlacement="BottomRight"
+                                        HorizontalAlignment="Right"
+                                        Margin="0,4,0,3"
+                                        Width="193" />
+                            </DockPanel>
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
             </TabItem>
             <TabItem Header="{DynamicResource powerbar_misc_tab}">

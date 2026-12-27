@@ -558,6 +558,20 @@ namespace RetroBar.Utilities
             get => _nightlyRetroBarPath;
             set => Set(ref _nightlyRetroBarPath, value);
         }
+
+        private TaskbarBackdropMaterialOption _backdropMaterial = TaskbarBackdropMaterialOption.Auto;
+        public TaskbarBackdropMaterialOption BackdropMaterial
+        {
+            get => _backdropMaterial;
+            set => SetEnum(ref _backdropMaterial, value);
+        }
+
+        private int _backdropThemeTint = 60;
+        public int BackdropThemeTint
+        {
+            get => _backdropThemeTint;
+            set => Set(ref _backdropThemeTint, Math.Clamp(value, 0, 100));
+        }
         #endregion
         
         #region Old Properties
@@ -667,6 +681,15 @@ namespace RetroBar.Utilities
         LeftOfStart,
         UnderStart,
         AboveStart
+    }
+
+    public enum TaskbarBackdropMaterialOption
+    {
+        Auto,
+        None,
+        Acrylic,
+        Mica,
+        MicaAlt
     }
     #endregion
 

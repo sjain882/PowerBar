@@ -12,6 +12,7 @@
     <s:String x:Key="notify_icons_heading">Notify icons</s:String>
     <s:String x:Key="system_theme_switching_heading">System theme switching</s:String>
     <s:String x:Key="start_button_heading">Start button</s:String>
+    <s:String x:Key="backdrop_heading">Background material</s:String>
     <s:String x:Key="stable_nightly_heading">Stable/Nightly</s:String>
     <s:String x:Key="powerbar_misc_changes_heading">Included changes</s:String>
     <s:String x:Key="general_heading">General</s:String>
@@ -39,6 +40,15 @@
         <s:String>Under Start</s:String>
         <s:String>Above Start</s:String>
     </x:Array>
+    <s:String x:Key="backdrop_material_text">Background _material:</s:String>
+    <x:Array x:Key="backdrop_material_values" Type="s:String">
+        <s:String>Auto (Acrylic on Windows 10, Mica on Windows 11)</s:String>
+        <s:String>None (Solid/Transparent)</s:String>
+        <s:String>Acrylic (Windows 10+)</s:String>
+        <s:String>Mica Blur (Windows 11 only)</s:String>
+        <s:String>Mica Alt (Windows 11 only)</s:String>
+    </x:Array>
+    <s:String x:Key="backdrop_theme_tint_text">Theme color _tint:</s:String>
     <s:String x:Key="location_text">Locat_ion:</s:String>
     <s:String x:Key="location_tip">Change the taskbar location on screen.</s:String>
     <x:Array x:Key="location_values" Type="s:String">

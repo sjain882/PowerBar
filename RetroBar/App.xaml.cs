@@ -148,6 +148,7 @@ namespace RetroBar
 
             _explorerMonitor.Dispose();
             _windowManager.Dispose();
+            TaskbarBackdropWindow.ShutdownSharedComposition();
             _dictionaryManager.Dispose();
             _shellManager.Dispose();
             _startMenuMonitor.Dispose();

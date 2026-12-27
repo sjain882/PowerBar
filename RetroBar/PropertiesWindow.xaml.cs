@@ -85,6 +85,7 @@ namespace RetroBar
             LoadRows();
             LoadThemes();
             UpdateThemeOverrideUI();
+            UpdateBackdropUI();
             LoadWidth();
             LoadAppInfo();
             LoadClockActions();
@@ -106,6 +107,10 @@ namespace RetroBar
             else if (e.PropertyName == nameof(Settings.ThemeOverride))
             {
                 UpdateThemeOverrideUI();
+            }
+            else if (e.PropertyName == nameof(Settings.BackdropMaterial))
+            {
+                UpdateBackdropUI();
             }
             else if (e.PropertyName == nameof(Settings.Language))
             {
@@ -218,6 +223,11 @@ namespace RetroBar
             bool isOverridden = Settings.Instance.ThemeOverride != ThemeOverrideOption.Disable;
             cboThemeSelect.Visibility = isOverridden ? Visibility.Collapsed : Visibility.Visible;
             cboThemeSelectOverridden.Visibility = isOverridden ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void UpdateBackdropUI()
+        {
+            sldBackdropThemeTint.IsEnabled = Settings.Instance.BackdropMaterial != TaskbarBackdropMaterialOption.None;
         }
 
         private void LoadThemes()
@@ -428,6 +438,14 @@ namespace RetroBar
             if (cboSearchButtonPosition.SelectedItem == null)
             {
                 cboSearchButtonPosition.SelectedValue = cboSearchButtonPosition.Items[(int)Settings.Instance.SearchButtonPosition];
+            }
+        }
+
+        private void CboBackdropMaterial_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboBackdropMaterial.SelectedItem == null)
+            {
+                cboBackdropMaterial.SelectedValue = cboBackdropMaterial.Items[(int)Settings.Instance.BackdropMaterial];
             }
         }
 

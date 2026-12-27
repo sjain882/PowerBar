@@ -128,6 +128,13 @@
                             Value="Transparent" />
                 </DataTrigger.Setters>
             </DataTrigger>
+            <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=Self}}"
+                         Value="True">
+                <DataTrigger.Setters>
+                    <Setter Property="Background"
+                            Value="Transparent" />
+                </DataTrigger.Setters>
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 
@@ -165,6 +172,14 @@
                         </Border>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Path=IsBackdropActive, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
+                                     Value="True">
+                            <DataTrigger.Setters>
+                                <Setter TargetName="InnerBorder"
+                                        Property="Background"
+                                        Value="#01000000" />
+                            </DataTrigger.Setters>
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding Path=AppBarEdge, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}"
                                      Value="Left">
                             <DataTrigger.Setters>

@@ -1,0 +1,994 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using ManagedShell.Common.Logging;
+using ManagedShell.Interop;
+using Microsoft.Win32;
+#if NET10_0_OR_GREATER
+using Windows.Foundation;
+using Windows.Graphics.Effects;
+using Windows.UI.Composition;
+using Windows.UI.Composition.Desktop;
+using WinRT;
+#endif
+
+namespace RetroBar.Utilities
+{
+    internal enum ResolvedBackdropMaterial
+    {
+        None,
+        Acrylic,
+        Mica,
+        MicaAlt
+    }
+
+    internal sealed class TaskbarBackdropWindow : IDisposable
+    {
+        private const string WindowClassName = "PowerBarBackdropWindow";
+
+        private const int WS_POPUP = unchecked((int)0x80000000);
+        private const int WS_EX_TRANSPARENT = 0x00000020;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_TOPMOST = 0x00000008;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const int WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+        private const uint SWP_HIDEWINDOW = 0x0080;
+
+        private static readonly IntPtr HWND_TOPMOST = new(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new(-2);
+
+        private const int WM_ERASEBKGND = 0x0014;
+        private const int WM_MOUSEACTIVATE = 0x0021;
+        private const int WM_NCHITTEST = 0x0084;
+        private const int HTTRANSPARENT = -1;
+        private const int MA_NOACTIVATE = 3;
+
+        private const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
+        private const int DWMWA_USE_HOSTBACKDROPBRUSH = 17;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_BORDER_COLOR = 34;
+        private const int DWMWCP_DONOTROUND = 1;
+        private const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
+
+        private const uint SPI_GETHIGHCONTRAST = 0x0042;
+        private const uint HCF_HIGHCONTRASTON = 0x00000001;
+
+        private delegate IntPtr WndProcDelegate(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private static readonly WndProcDelegate s_wndProc = BackdropWndProc;
+        private static bool s_classRegistered;
+
+        private readonly IntPtr _ownerTaskbarHwnd;
+        private IntPtr _hwnd;
+        private bool _usesComposition;
+        private bool _disposed;
+
+#if NET10_0_OR_GREATER
+        private static IntPtr s_dispatcherQueueController;
+        private static Compositor s_compositor;
+        private static bool s_compositionFailed;
+
+        private DesktopWindowTarget _target;
+        private Windows.UI.Composition.ContainerVisual _root;
+        private SpriteVisual _fill;
+        private CompositionBrush _currentBrush;
+#endif
+
+        public bool IsActive => !_disposed && _hwnd != IntPtr.Zero && ResolveMaterial(Settings.Instance.BackdropMaterial) != ResolvedBackdropMaterial.None;
+
+        public static bool IsWindows11OrGreater => Environment.OSVersion.Version.Build >= 22000;
+        public static bool IsWindows11_22H2OrGreater => Environment.OSVersion.Version.Build >= 22621;
+
+        public static ResolvedBackdropMaterial ResolveMaterial(TaskbarBackdropMaterialOption option)
+        {
+            return option switch
+            {
+                TaskbarBackdropMaterialOption.None => ResolvedBackdropMaterial.None,
+                TaskbarBackdropMaterialOption.Auto => IsWindows11OrGreater ? ResolvedBackdropMaterial.Mica : ResolvedBackdropMaterial.Acrylic,
+                TaskbarBackdropMaterialOption.Acrylic => ResolvedBackdropMaterial.Acrylic,
+                TaskbarBackdropMaterialOption.Mica => IsWindows11OrGreater ? ResolvedBackdropMaterial.Mica : ResolvedBackdropMaterial.Acrylic,
+                TaskbarBackdropMaterialOption.MicaAlt => IsWindows11_22H2OrGreater
+                    ? ResolvedBackdropMaterial.MicaAlt
+                    : (IsWindows11OrGreater ? ResolvedBackdropMaterial.Mica : ResolvedBackdropMaterial.Acrylic),
+                _ => ResolvedBackdropMaterial.None,
+            };
+        }
+
+        public static bool IsBackdropEnabledInSettings()
+        {
+            return ResolveMaterial(Settings.Instance.BackdropMaterial) != ResolvedBackdropMaterial.None;
+        }
+
+        public TaskbarBackdropWindow(IntPtr ownerTaskbarHwnd)
+        {
+            _ownerTaskbarHwnd = ownerTaskbarHwnd;
+            RefreshMaterial();
+        }
+
+        public void RefreshMaterial()
+        {
+            if (_disposed || _ownerTaskbarHwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            ResolvedBackdropMaterial material = ResolveMaterial(Settings.Instance.BackdropMaterial);
+            if (material == ResolvedBackdropMaterial.None)
+            {
+                DestroyBackdropWindow();
+                return;
+            }
+
+            Color themeColor = GetThemeBaseColor();
+            int tintSetting = Settings.Instance.BackdropThemeTint;
+            bool effectsEnabled = AreSystemTransparencyEffectsEnabled();
+
+#if NET10_0_OR_GREATER
+            if (IsWindows11OrGreater && EnsureCompositor())
+            {
+                if (_hwnd != IntPtr.Zero && !_usesComposition)
+                {
+                    DestroyBackdropWindow();
+                }
+
+                if (EnsureCompositionWindow())
+                {
+                    ApplyCompositionBrush(material, themeColor, tintSetting, effectsEnabled);
+                    SyncToOwner(true);
+                    return;
+                }
+            }
+#endif
+
+            // Windows 10 (or Composition unavailable) fallback: legacy Acrylic accent on companion HWND
+            if (_hwnd != IntPtr.Zero && _usesComposition)
+            {
+                DestroyBackdropWindow();
+            }
+
+            if (EnsureLegacyWindow())
+            {
+                ApplyLegacyAcrylic(themeColor, tintSetting, effectsEnabled);
+                SyncToOwner(true);
+            }
+        }
+
+        public void SyncToOwner(bool visible)
+        {
+            if (_disposed || _hwnd == IntPtr.Zero || _ownerTaskbarHwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (!visible || !IsWindow(_ownerTaskbarHwnd) || !IsWindowVisible(_ownerTaskbarHwnd) || !GetWindowRect(_ownerTaskbarHwnd, out RECT rc))
+            {
+                SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW);
+                return;
+            }
+
+            int width = rc.Right - rc.Left;
+            int height = rc.Bottom - rc.Top;
+            if (width <= 0 || height <= 0)
+            {
+                SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW);
+                return;
+            }
+
+            SetWindowPos(_hwnd, _ownerTaskbarHwnd, rc.Left, rc.Top, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+
+        public void Hide()
+        {
+            if (_disposed || _hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW);
+        }
+
+        public void SetTopmost(bool topmost)
+        {
+            if (_disposed || _hwnd == IntPtr.Zero || _ownerTaskbarHwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (!topmost)
+            {
+                SetWindowPos(_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(_hwnd, _ownerTaskbarHwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            else
+            {
+                SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(_hwnd, _ownerTaskbarHwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            DestroyBackdropWindow();
+        }
+
+        public static void ShutdownSharedComposition()
+        {
+#if NET10_0_OR_GREATER
+            try
+            {
+                s_compositor?.Dispose();
+            }
+            catch
+            { }
+            s_compositor = null;
+
+            if (s_dispatcherQueueController != IntPtr.Zero)
+            {
+                Marshal.Release(s_dispatcherQueueController);
+                s_dispatcherQueueController = IntPtr.Zero;
+            }
+#endif
+        }
+
+        private static bool EnsureWindowClass()
+        {
+            if (s_classRegistered)
+            {
+                return true;
+            }
+
+            WNDCLASSEX wc = new()
+            {
+                cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(s_wndProc),
+                hInstance = GetModuleHandleW(null),
+                lpszClassName = WindowClassName,
+            };
+
+            if (RegisterClassExW(ref wc) == 0)
+            {
+                int err = Marshal.GetLastWin32Error();
+                if (err != 1410) // ERROR_CLASS_ALREADY_EXISTS
+                {
+                    ShellLogger.Warning($"TaskbarBackdropWindow: RegisterClassExW failed with error {err}");
+                    return false;
+                }
+            }
+
+            s_classRegistered = true;
+            return true;
+        }
+
+        private bool EnsureLegacyWindow()
+        {
+            if (_hwnd != IntPtr.Zero)
+            {
+                return true;
+            }
+
+            if (!EnsureWindowClass())
+            {
+                return false;
+            }
+
+            int exStyle = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOPMOST;
+            _hwnd = CreateWindowExW(exStyle, WindowClassName, string.Empty, WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
+            if (_hwnd == IntPtr.Zero)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to create legacy backdrop HWND ({Marshal.GetLastWin32Error()})");
+                return false;
+            }
+
+            _usesComposition = false;
+            ConfigureDwmAttributes(_hwnd, enableHostBackdrop: false);
+            return true;
+        }
+
+        private void ApplyLegacyAcrylic(Color themeColor, int tintSetting, bool effectsEnabled)
+        {
+            if (_hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            byte alpha = effectsEnabled
+                ? (byte)Math.Clamp(80 + (tintSetting * 155 / 100), 40, 235)
+                : (byte)255;
+
+            uint bgr = ((uint)themeColor.B << 16) | ((uint)themeColor.G << 8) | themeColor.R;
+            var accent = new NativeMethods.AccentPolicy
+            {
+                AccentState = effectsEnabled
+                    ? NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND
+                    : NativeMethods.AccentState.ACCENT_ENABLE_GRADIENT,
+                AccentFlags = 2,
+                GradientColor = unchecked((int)(((uint)alpha << 24) | bgr)),
+            };
+
+            int size = Marshal.SizeOf(accent);
+            IntPtr ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(accent, ptr, false);
+                var data = new NativeMethods.WindowCompositionAttributeData
+                {
+                    Attribute = NativeMethods.WindowCompositionAttribute.WCA_ACCENT_POLICY,
+                    SizeOfData = size,
+                    Data = ptr,
+                };
+                NativeMethods.SetWindowCompositionAttribute(_hwnd, ref data);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
+        }
+
+        private static void ConfigureDwmAttributes(IntPtr hwnd, bool enableHostBackdrop)
+        {
+            int disableTransitions = 1;
+            DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref disableTransitions, sizeof(int));
+
+            if (IsWindows11OrGreater)
+            {
+                int doNotRound = DWMWCP_DONOTROUND;
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref doNotRound, sizeof(int));
+
+                uint noBorder = DWMWA_COLOR_NONE;
+                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(uint));
+
+                if (enableHostBackdrop)
+                {
+                    int hostBackdrop = 1;
+                    DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, ref hostBackdrop, sizeof(int));
+                }
+            }
+        }
+
+        private void DestroyBackdropWindow()
+        {
+#if NET10_0_OR_GREATER
+            try
+            {
+                if (_target != null)
+                {
+                    _target.Root = null;
+                    _target.Dispose();
+                }
+            }
+            catch
+            { }
+            _target = null;
+
+            try { _currentBrush?.Dispose(); } catch { }
+            _currentBrush = null;
+
+            try { _fill?.Dispose(); } catch { }
+            _fill = null;
+
+            try { _root?.Dispose(); } catch { }
+            _root = null;
+#endif
+
+            if (_hwnd != IntPtr.Zero)
+            {
+                DestroyWindow(_hwnd);
+                _hwnd = IntPtr.Zero;
+            }
+
+            _usesComposition = false;
+        }
+
+        private static Color GetThemeBaseColor()
+        {
+            if (Application.Current?.TryFindResource("ButtonFace") is SolidColorBrush brush)
+            {
+                return brush.Color;
+            }
+
+            return Color.FromRgb(0x20, 0x20, 0x20);
+        }
+
+        private static bool AreSystemTransparencyEffectsEnabled()
+        {
+            try
+            {
+                using RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                if (key?.GetValue("EnableTransparency") is int val && val == 0)
+                {
+                    return false;
+                }
+            }
+            catch
+            { }
+
+            HIGHCONTRAST hc = new() { cbSize = (uint)Marshal.SizeOf<HIGHCONTRAST>() };
+            if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, hc.cbSize, ref hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON) != 0)
+            {
+                return false;
+            }
+
+            if (GetSystemPowerStatus(out SYSTEM_POWER_STATUS power) && power.SystemStatusFlag == 1)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static IntPtr BackdropWndProc(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam)
+        {
+            return msg switch
+            {
+                WM_NCHITTEST => (IntPtr)HTTRANSPARENT,
+                WM_MOUSEACTIVATE => (IntPtr)MA_NOACTIVATE,
+                WM_ERASEBKGND => (IntPtr)1,
+                _ => DefWindowProcW(hWnd, msg, wParam, lParam),
+            };
+        }
+
+#if NET10_0_OR_GREATER
+        private static bool EnsureCompositor()
+        {
+            if (s_compositor != null)
+            {
+                return true;
+            }
+
+            if (s_compositionFailed)
+            {
+                return false;
+            }
+
+            try
+            {
+                if (Windows.System.DispatcherQueue.GetForCurrentThread() == null)
+                {
+                    var options = new DispatcherQueueOptions
+                    {
+                        dwSize = Marshal.SizeOf<DispatcherQueueOptions>(),
+                        threadType = 2,    // DQTYPE_THREAD_CURRENT
+                        apartmentType = 2, // DQTAT_COM_STA
+                    };
+
+                    int hr = CreateDispatcherQueueController(options, out s_dispatcherQueueController);
+                    if (hr < 0)
+                    {
+                        Marshal.ThrowExceptionForHR(hr);
+                    }
+                }
+
+                s_compositor = new Compositor();
+                return true;
+            }
+            catch (Exception e)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Composition unavailable: {e.Message}");
+                s_compositionFailed = true;
+                return false;
+            }
+        }
+
+        private unsafe bool EnsureCompositionWindow()
+        {
+            if (_hwnd != IntPtr.Zero && _target != null && _fill != null)
+            {
+                return true;
+            }
+
+            if (!EnsureWindowClass())
+            {
+                return false;
+            }
+
+            try
+            {
+                int exStyle = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST;
+                _hwnd = CreateWindowExW(exStyle, WindowClassName, string.Empty, WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
+                if (_hwnd == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                ConfigureDwmAttributes(_hwnd, enableHostBackdrop: true);
+
+                IntPtr compositorPtr = MarshalInspectable<Compositor>.FromManaged(s_compositor);
+                IntPtr interopPtr = IntPtr.Zero;
+                IntPtr targetPtr = IntPtr.Zero;
+                try
+                {
+                    Guid iidDesktopInterop = new(0x29E691FA, 0x4567, 0x4DCA, 0xB3, 0x19, 0xD0, 0xF2, 0x07, 0xEB, 0x68, 0x07);
+                    int qiHr = Marshal.QueryInterface(compositorPtr, in iidDesktopInterop, out interopPtr);
+                    if (qiHr < 0)
+                    {
+                        Marshal.ThrowExceptionForHR(qiHr);
+                    }
+
+                    IntPtr* vtable = *(IntPtr**)interopPtr;
+                    var createTarget = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int, out IntPtr, int>)vtable[3];
+                    int hr = createTarget(interopPtr, _hwnd, 0, out targetPtr);
+                    if (hr < 0)
+                    {
+                        Marshal.ThrowExceptionForHR(hr);
+                    }
+
+                    _target = MarshalInspectable<DesktopWindowTarget>.FromAbi(targetPtr);
+                }
+                finally
+                {
+                    if (targetPtr != IntPtr.Zero) Marshal.Release(targetPtr);
+                    if (interopPtr != IntPtr.Zero) Marshal.Release(interopPtr);
+                    if (compositorPtr != IntPtr.Zero) Marshal.Release(compositorPtr);
+                }
+
+                _root = s_compositor.CreateContainerVisual();
+                _root.RelativeSizeAdjustment = new System.Numerics.Vector2(1.0f, 1.0f);
+
+                _fill = s_compositor.CreateSpriteVisual();
+                _fill.RelativeSizeAdjustment = new System.Numerics.Vector2(1.0f, 1.0f);
+                _root.Children.InsertAtTop(_fill);
+
+                _target.Root = _root;
+                _usesComposition = true;
+                return true;
+            }
+            catch (Exception e)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to initialize Composition target: {e.Message}");
+                DestroyBackdropWindow();
+                return false;
+            }
+        }
+
+        private void ApplyCompositionBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool effectsEnabled)
+        {
+            if (s_compositor == null || _fill == null)
+            {
+                return;
+            }
+
+            CompositionBrush newBrush = null;
+            try
+            {
+                newBrush = CreateMaterialBrush(material, themeColor, tintSetting, effectsEnabled);
+            }
+            catch (Exception e)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to create material brush ({material}): {e.Message}");
+                newBrush = s_compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, themeColor.R, themeColor.G, themeColor.B));
+            }
+
+            CompositionBrush oldBrush = _currentBrush;
+            _currentBrush = newBrush;
+            _fill.Brush = newBrush;
+
+            try { oldBrush?.Dispose(); } catch { }
+        }
+
+        private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool effectsEnabled)
+        {
+            var fallbackColor = Windows.UI.Color.FromArgb(255, themeColor.R, themeColor.G, themeColor.B);
+            if (!effectsEnabled)
+            {
+                return s_compositor.CreateColorBrush(fallbackColor);
+            }
+
+            bool useWallpaper = material == ResolvedBackdropMaterial.Mica || material == ResolvedBackdropMaterial.MicaAlt;
+            CompositionBrush backdrop = useWallpaper && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
+                ? s_compositor.TryCreateBlurredWallpaperBackdropBrush()
+                : s_compositor.CreateHostBackdropBrush();
+
+            if (backdrop == null)
+            {
+                return s_compositor.CreateColorBrush(fallbackColor);
+            }
+
+            double luminance = 0.2126 * themeColor.R + 0.7152 * themeColor.G + 0.0722 * themeColor.B;
+            bool isDark = luminance < 128.0;
+            float tintFactor = Math.Clamp(tintSetting, 0, 100) / 100.0f;
+
+            float r = themeColor.R / 255.0f;
+            float g = themeColor.G / 255.0f;
+            float b = themeColor.B / 255.0f;
+
+            float luminosityOpacity;
+            float tintOpacity;
+
+            switch (material)
+            {
+                case ResolvedBackdropMaterial.Mica:
+                    luminosityOpacity = 1.0f;
+                    tintOpacity = isDark
+                        ? 0.40f + 0.50f * tintFactor
+                        : 0.20f + 0.55f * tintFactor;
+                    break;
+                case ResolvedBackdropMaterial.MicaAlt:
+                    // Mica Alt uses deeper base luminance and lets more wallpaper color bleed through
+                    if (isDark)
+                    {
+                        r *= 0.65f;
+                        g *= 0.65f;
+                        b *= 0.65f;
+                        tintOpacity = 0.45f * tintFactor;
+                    }
+                    else
+                    {
+                        r *= 0.88f;
+                        g *= 0.88f;
+                        b *= 0.88f;
+                        tintOpacity = 0.15f + 0.45f * tintFactor;
+                    }
+                    luminosityOpacity = 1.0f;
+                    break;
+                default: // Acrylic
+                    luminosityOpacity = 0.50f + 0.30f * tintFactor;
+                    tintOpacity = 0.10f + 0.50f * tintFactor;
+                    break;
+            }
+
+            // WinUI / DWM material recipe (matches WindowSwitcher++):
+            // 1. D2D Blend mode 22 (Luminosity): keeps backdrop hue/sat, blends flood luminosity
+            // 2. D2D Blend mode 23 (Color): keeps result luminosity, blends flood hue/sat
+            var sourceParam = new CompositionEffectSourceParameter("Backdrop");
+
+            var luminosityFlood = new D2DEffectNode(
+                D2DEffectComWrappers.ClsidD2D1Flood,
+                [PropertyValue.CreateSingleArray([r, g, b, luminosityOpacity])],
+                []);
+
+            var luminosityBlend = new D2DEffectNode(
+                D2DEffectComWrappers.ClsidD2D1Blend,
+                [PropertyValue.CreateUInt32(22)],
+                [sourceParam, luminosityFlood]);
+
+            var tintFlood = new D2DEffectNode(
+                D2DEffectComWrappers.ClsidD2D1Flood,
+                [PropertyValue.CreateSingleArray([r, g, b, tintOpacity])],
+                []);
+
+            var tintBlend = new D2DEffectNode(
+                D2DEffectComWrappers.ClsidD2D1Blend,
+                [PropertyValue.CreateUInt32(23)],
+                [luminosityBlend, tintFlood]);
+
+            IntPtr effectAbi = D2DEffectComWrappers.Instance.GetOrCreateComInterfaceForObject(tintBlend, CreateComInterfaceFlags.None);
+            try
+            {
+                IGraphicsEffect graphicsEffect = MarshalInterface<IGraphicsEffect>.FromAbi(effectAbi);
+                using CompositionEffectFactory factory = s_compositor.CreateEffectFactory(graphicsEffect);
+                CompositionEffectBrush effectBrush = factory.CreateBrush();
+                effectBrush.SetSourceParameter("Backdrop", backdrop);
+                return effectBrush;
+            }
+            finally
+            {
+                Marshal.Release(effectAbi);
+                backdrop.Dispose();
+            }
+        }
+
+        private sealed class D2DEffectNode
+        {
+            public Guid EffectId { get; }
+            public object[] Properties { get; }
+            public object[] Sources { get; }
+
+            public D2DEffectNode(Guid effectId, object[] properties, object[] sources)
+            {
+                EffectId = effectId;
+                Properties = properties;
+                Sources = sources;
+            }
+        }
+
+        private sealed unsafe class D2DEffectComWrappers : ComWrappers
+        {
+            public static readonly D2DEffectComWrappers Instance = new();
+
+            public static readonly Guid ClsidD2D1Flood = new(0x61C23C20, 0xAE69, 0x4D8E, 0x94, 0xCF, 0x50, 0x07, 0x8D, 0xF6, 0x38, 0xF2);
+            public static readonly Guid ClsidD2D1Blend = new(0x81C5B77B, 0x13F8, 0x4CDD, 0xAD, 0x20, 0xC8, 0x90, 0x54, 0x7A, 0xC6, 0x5D);
+
+            private static readonly Guid IidInspectable = new(0xAF86E2E0, 0xB12D, 0x4C6A, 0x9C, 0x5A, 0xD7, 0xAA, 0x65, 0x10, 0x1E, 0x90);
+            private static readonly Guid IidGraphicsEffect = new(0xCB51C0CE, 0x8FE6, 0x4636, 0xB2, 0x02, 0x86, 0x1F, 0xAA, 0x07, 0xD8, 0xF3);
+            private static readonly Guid IidGraphicsEffectSource = new(0x2D8F9DDC, 0x4339, 0x4EB9, 0x92, 0x16, 0xF9, 0xDE, 0xB7, 0x56, 0x58, 0xA2);
+            private static readonly Guid IidEffectD2D1Interop = new(0x2FC57384, 0xA068, 0x44D7, 0xA3, 0x31, 0x30, 0x98, 0x2F, 0xCF, 0x71, 0x77);
+            private static readonly Guid IidPropertyValue = new(0x4BD682DD, 0x7554, 0x40E9, 0x9A, 0x9B, 0x82, 0x65, 0x4E, 0xDE, 0x7E, 0x62);
+
+            private const int E_INVALIDARG = unchecked((int)0x80070057);
+            private const int E_POINTER = unchecked((int)0x80004003);
+
+            private static readonly ComInterfaceEntry* s_entries;
+            private const int EntryCount = 4;
+
+            static D2DEffectComWrappers()
+            {
+                GetIUnknownImpl(out IntPtr fpQueryInterface, out IntPtr fpAddRef, out IntPtr fpRelease);
+
+                // IGraphicsEffect (inherits IInspectable + get_Name, put_Name)
+                IntPtr* effectVtbl = (IntPtr*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(D2DEffectComWrappers), IntPtr.Size * 8);
+                effectVtbl[0] = fpQueryInterface;
+                effectVtbl[1] = fpAddRef;
+                effectVtbl[2] = fpRelease;
+                effectVtbl[3] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint*, IntPtr*, int>)&GetIids;
+                effectVtbl[4] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)&GetRuntimeClassName;
+                effectVtbl[5] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, int*, int>)&GetTrustLevel;
+                effectVtbl[6] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)&GetName;
+                effectVtbl[7] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)&PutName;
+
+                // IGraphicsEffectD2D1Interop (inherits IUnknown + 6 methods)
+                IntPtr* interopVtbl = (IntPtr*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(D2DEffectComWrappers), IntPtr.Size * 9);
+                interopVtbl[0] = fpQueryInterface;
+                interopVtbl[1] = fpAddRef;
+                interopVtbl[2] = fpRelease;
+                interopVtbl[3] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, Guid*, int>)&GetEffectId;
+                interopVtbl[4] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint*, int*, int>)&GetNamedPropertyMapping;
+                interopVtbl[5] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)&GetPropertyCount;
+                interopVtbl[6] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)&GetProperty;
+                interopVtbl[7] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)&GetSource;
+                interopVtbl[8] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)&GetSourceCount;
+
+                s_entries = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(D2DEffectComWrappers), sizeof(ComInterfaceEntry) * EntryCount);
+                s_entries[0] = new ComInterfaceEntry { IID = IidGraphicsEffect, Vtable = (IntPtr)effectVtbl };
+                s_entries[1] = new ComInterfaceEntry { IID = IidGraphicsEffectSource, Vtable = (IntPtr)effectVtbl };
+                s_entries[2] = new ComInterfaceEntry { IID = IidInspectable, Vtable = (IntPtr)effectVtbl };
+                s_entries[3] = new ComInterfaceEntry { IID = IidEffectD2D1Interop, Vtable = (IntPtr)interopVtbl };
+            }
+
+            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            {
+                if (obj is D2DEffectNode)
+                {
+                    count = EntryCount;
+                    return s_entries;
+                }
+
+                count = 0;
+                return null;
+            }
+
+            protected override object CreateObject(IntPtr externalComObject, CreateObjectFlags flags) => throw new NotSupportedException();
+
+            protected override void ReleaseObjects(System.Collections.IEnumerable objects) { }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetIids(IntPtr thisPtr, uint* iidCount, IntPtr* iids)
+            {
+                if (iidCount == null || iids == null) return E_POINTER;
+                *iidCount = 0;
+                *iids = IntPtr.Zero;
+                return 0;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetRuntimeClassName(IntPtr thisPtr, IntPtr* className)
+            {
+                if (className == null) return E_POINTER;
+                *className = IntPtr.Zero;
+                return 0;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetTrustLevel(IntPtr thisPtr, int* trustLevel)
+            {
+                if (trustLevel == null) return E_POINTER;
+                *trustLevel = 0; // BaseTrust
+                return 0;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetName(IntPtr thisPtr, IntPtr* name)
+            {
+                if (name == null) return E_POINTER;
+                *name = IntPtr.Zero;
+                return 0;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int PutName(IntPtr thisPtr, IntPtr name) => 0;
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetEffectId(IntPtr thisPtr, Guid* id)
+            {
+                if (id == null) return E_POINTER;
+                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                *id = node.EffectId;
+                return 0;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetNamedPropertyMapping(IntPtr thisPtr, IntPtr name, uint* index, int* mapping)
+            {
+                return E_INVALIDARG;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetPropertyCount(IntPtr thisPtr, uint* count)
+            {
+                if (count == null) return E_POINTER;
+                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                *count = (uint)node.Properties.Length;
+                return 0;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetProperty(IntPtr thisPtr, uint index, IntPtr* value)
+            {
+                if (value == null) return E_POINTER;
+                *value = IntPtr.Zero;
+                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                if (index >= node.Properties.Length || node.Properties[index] == null)
+                {
+                    return E_INVALIDARG;
+                }
+
+                IntPtr inspectable = MarshalInspectable<object>.FromManaged(node.Properties[index]);
+                try
+                {
+                    Guid iidPropVal = IidPropertyValue;
+                    return Marshal.QueryInterface(inspectable, in iidPropVal, out *value);
+                }
+                finally
+                {
+                    if (inspectable != IntPtr.Zero) Marshal.Release(inspectable);
+                }
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetSource(IntPtr thisPtr, uint index, IntPtr* source)
+            {
+                if (source == null) return E_POINTER;
+                *source = IntPtr.Zero;
+                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                if (index >= node.Sources.Length || node.Sources[index] == null)
+                {
+                    return E_INVALIDARG;
+                }
+
+                object src = node.Sources[index];
+                if (src is D2DEffectNode childNode)
+                {
+                    IntPtr childPtr = Instance.GetOrCreateComInterfaceForObject(childNode, CreateComInterfaceFlags.None);
+                    try
+                    {
+                        Guid iidSrc = IidGraphicsEffectSource;
+                        return Marshal.QueryInterface(childPtr, in iidSrc, out *source);
+                    }
+                    finally
+                    {
+                        Marshal.Release(childPtr);
+                    }
+                }
+
+                if (src is IGraphicsEffectSource effectSource)
+                {
+                    *source = MarshalInterface<IGraphicsEffectSource>.FromManaged(effectSource);
+                    return *source != IntPtr.Zero ? 0 : E_INVALIDARG;
+                }
+
+                return E_INVALIDARG;
+            }
+
+            [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+            private static int GetSourceCount(IntPtr thisPtr, uint* count)
+            {
+                if (count == null) return E_POINTER;
+                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                *count = (uint)node.Sources.Length;
+                return 0;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DispatcherQueueOptions
+        {
+            public int dwSize;
+            public int threadType;
+            public int apartmentType;
+        }
+
+        [DllImport("CoreMessaging.dll")]
+        private static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out IntPtr dispatcherQueueController);
+#endif
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WNDCLASSEX
+        {
+            public uint cbSize;
+            public uint style;
+            public IntPtr lpfnWndProc;
+            public int cbClsExtra;
+            public int cbWndExtra;
+            public IntPtr hInstance;
+            public IntPtr hIcon;
+            public IntPtr hCursor;
+            public IntPtr hbrBackground;
+            public string lpszMenuName;
+            public string lpszClassName;
+            public IntPtr hIconSm;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct HIGHCONTRAST
+        {
+            public uint cbSize;
+            public uint dwFlags;
+            public IntPtr lpszDefaultScheme;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SYSTEM_POWER_STATUS
+        {
+            public byte ACLineStatus;
+            public byte BatteryFlag;
+            public byte BatteryLifePercent;
+            public byte SystemStatusFlag;
+            public int BatteryLifeTime;
+            public int BatteryFullLifeTime;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandleW(string lpModuleName);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern ushort RegisterClassExW(ref WNDCLASSEX lpwcx);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateWindowExW(
+            int dwExStyle, string lpClassName, string lpWindowName, int dwStyle,
+            int x, int y, int nWidth, int nHeight,
+            IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr DefWindowProcW(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, ref HIGHCONTRAST pvParam, uint fWinIni);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
+    }
+}
