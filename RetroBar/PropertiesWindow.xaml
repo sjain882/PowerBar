@@ -697,13 +697,30 @@
                             </DockPanel>
                             <DockPanel>
                                 <Label VerticalAlignment="Center"
-                                       Target="{Binding ElementName=sldBackdropThemeTint}">
-                                    <AccessText Text="{DynamicResource backdrop_theme_tint_text}" />
+                                       Target="{Binding ElementName=sldBackdropLightThemeTint}">
+                                    <AccessText Text="{DynamicResource backdrop_light_theme_tint_text}" />
                                 </Label>
-                                <Slider x:Name="sldBackdropThemeTint"
+                                <Slider x:Name="sldBackdropLightThemeTint"
                                         Orientation="Horizontal"
                                         IsSnapToTickEnabled="True"
-                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=BackdropThemeTint, UpdateSourceTrigger=PropertyChanged}"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=BackdropLightThemeTint, UpdateSourceTrigger=PropertyChanged}"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="5"
+                                        TickPlacement="BottomRight"
+                                        HorizontalAlignment="Right"
+                                        Margin="0,4,0,3"
+                                        Width="193" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldBackdropDarkThemeTint}">
+                                    <AccessText Text="{DynamicResource backdrop_dark_theme_tint_text}" />
+                                </Label>
+                                <Slider x:Name="sldBackdropDarkThemeTint"
+                                        Orientation="Horizontal"
+                                        IsSnapToTickEnabled="True"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=BackdropDarkThemeTint, UpdateSourceTrigger=PropertyChanged}"
                                         Minimum="0"
                                         Maximum="100"
                                         TickFrequency="5"

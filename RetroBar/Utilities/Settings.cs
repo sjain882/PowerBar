@@ -559,18 +559,25 @@ namespace RetroBar.Utilities
             set => Set(ref _nightlyRetroBarPath, value);
         }
 
-        private TaskbarBackdropMaterialOption _backdropMaterial = TaskbarBackdropMaterialOption.Auto;
+        private TaskbarBackdropMaterialOption _backdropMaterial = TaskbarBackdropMaterialOption.Mica;
         public TaskbarBackdropMaterialOption BackdropMaterial
         {
             get => _backdropMaterial;
             set => SetEnum(ref _backdropMaterial, value);
         }
 
-        private int _backdropThemeTint = 50;
-        public int BackdropThemeTint
+        private int _backdropLightThemeTint = 80;
+        public int BackdropLightThemeTint
         {
-            get => _backdropThemeTint;
-            set => Set(ref _backdropThemeTint, Math.Clamp(value, 0, 100));
+            get => _backdropLightThemeTint;
+            set => Set(ref _backdropLightThemeTint, Math.Clamp(value, 0, 100));
+        }
+
+        private int _backdropDarkThemeTint = 90;
+        public int BackdropDarkThemeTint
+        {
+            get => _backdropDarkThemeTint;
+            set => Set(ref _backdropDarkThemeTint, Math.Clamp(value, 0, 100));
         }
 
         private bool _useAccurateWin11MicaColors = true;

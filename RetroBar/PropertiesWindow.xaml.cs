@@ -228,7 +228,8 @@ namespace RetroBar
         private void UpdateBackdropUI()
         {
             bool enabled = Settings.Instance.BackdropMaterial != TaskbarBackdropMaterialOption.None;
-            sldBackdropThemeTint.IsEnabled = enabled;
+            sldBackdropLightThemeTint.IsEnabled = enabled;
+            sldBackdropDarkThemeTint.IsEnabled = enabled;
             cbUseAccurateWin11MicaColors.IsEnabled = enabled;
         }
 

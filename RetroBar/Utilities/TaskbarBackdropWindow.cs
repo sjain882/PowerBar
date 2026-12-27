@@ -128,7 +128,9 @@ namespace RetroBar.Utilities
             }
 
             Color themeColor = GetThemeBaseColor();
-            int tintSetting = Settings.Instance.BackdropThemeTint;
+            int tintSetting = IsDarkColor(themeColor)
+                ? Settings.Instance.BackdropDarkThemeTint
+                : Settings.Instance.BackdropLightThemeTint;
             bool useAccurateWin11Colors = Settings.Instance.UseAccurateWin11MicaColors;
             bool effectsEnabled = AreSystemTransparencyEffectsEnabled();
 
