@@ -165,15 +165,18 @@ namespace RetroBar
             {
                 bool newTransparency = AppBarMode == AppBarMode.AutoHide || IsBackdropActive || (Application.Current.FindResource("AllowsTransparency") as bool? ?? false);
 
-                if (AllowsTransparency != newTransparency && Screen.Primary)
+                if (AllowsTransparency != newTransparency)
                 {
                     // Transparency cannot be changed on an open window.
-                    windowManager.ReopenTaskbars();
+                    if (Screen.Primary)
+                    {
+                        windowManager.ReopenTaskbars();
+                    }
                     return;
                 }
 
                 SetBlur(AllowsBlur());
-                _backdropWindow?.RefreshMaterial();
+                _backdropWindow?.RefreshMaterial(!_isAutoHidden);
                 PeekDuringAutoHide();
                 RecalculateSize();
                 UpdateMaximizedWindowTimer();
@@ -184,18 +187,20 @@ namespace RetroBar
 
                 bool newTransparency = AppBarMode == AppBarMode.AutoHide || IsBackdropActive || (Application.Current.FindResource("AllowsTransparency") as bool? ?? false);
 
-                if (AllowsTransparency != newTransparency && Screen.Primary)
+                if (AllowsTransparency != newTransparency)
                 {
-                    windowManager.ReopenTaskbars();
+                    if (Screen.Primary)
+                    {
+                        windowManager.ReopenTaskbars();
+                    }
                     return;
                 }
 
                 SetBlur(AllowsBlur());
                 if (IsBackdropActive)
                 {
-                    _backdropWindow ??= new TaskbarBackdropWindow(Handle);
-                    _backdropWindow.RefreshMaterial();
-                    _backdropWindow.SyncToOwner(!_isAutoHidden);
+                    _backdropWindow ??= new TaskbarBackdropWindow(Handle, !_isAutoHidden);
+                    _backdropWindow.RefreshMaterial(!_isAutoHidden);
                 }
                 else
                 {
@@ -207,7 +212,7 @@ namespace RetroBar
                      e.PropertyName == nameof(Settings.BackdropDarkThemeTint) ||
                      e.PropertyName == nameof(Settings.UseAccurateWin11MicaColors))
             {
-                _backdropWindow?.RefreshMaterial();
+                _backdropWindow?.RefreshMaterial(!_isAutoHidden);
             }
             else if (e.PropertyName == nameof(Settings.ShowQuickLaunch))
             {
@@ -386,8 +391,7 @@ namespace RetroBar
 
             if (IsBackdropActive)
             {
-                _backdropWindow = new TaskbarBackdropWindow(Handle);
-                _backdropWindow.SyncToOwner(!_isAutoHidden);
+                _backdropWindow = new TaskbarBackdropWindow(Handle, !_isAutoHidden);
             }
         }
             
@@ -421,7 +425,7 @@ namespace RetroBar
 
             if (msg == (int)NativeMethods.WM.SETTINGCHANGE && IsBackdropActive)
             {
-                _backdropWindow?.RefreshMaterial();
+                _backdropWindow?.RefreshMaterial(!_isAutoHidden);
             }
 
             return IntPtr.Zero;
@@ -493,6 +497,11 @@ namespace RetroBar
                 _isAutoHidden = false;
                 StartButton?.UpdateFloatingStartVisible(true);
                 _backdropWindow?.SyncToOwner(true);
+            }
+            else if (AllowAutoHide)
+            {
+                _isAutoHidden = true;
+                _backdropWindow?.Hide();
             }
         }
 

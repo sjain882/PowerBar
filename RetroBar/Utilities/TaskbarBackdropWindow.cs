@@ -71,6 +71,13 @@ namespace RetroBar.Utilities
         private bool _usesComposition;
         private bool _disposed;
 
+        private bool _hasAppliedState;
+        private ResolvedBackdropMaterial _lastMaterial;
+        private Color _lastThemeColor;
+        private int _lastTintSetting;
+        private bool _lastAccurateWin11Colors;
+        private bool _lastEffectsEnabled;
+
 #if NET10_0_OR_GREATER
         private static IntPtr s_dispatcherQueueController;
         private static Compositor s_compositor;
@@ -80,6 +87,7 @@ namespace RetroBar.Utilities
         private Windows.UI.Composition.ContainerVisual _root;
         private SpriteVisual _fill;
         private CompositionBrush _currentBrush;
+        private CompositionBrush _currentBackdropBrush;
 #endif
 
         public bool IsActive => !_disposed && _hwnd != IntPtr.Zero && ResolveMaterial(Settings.Instance.BackdropMaterial) != ResolvedBackdropMaterial.None;
@@ -107,13 +115,13 @@ namespace RetroBar.Utilities
             return ResolveMaterial(Settings.Instance.BackdropMaterial) != ResolvedBackdropMaterial.None;
         }
 
-        public TaskbarBackdropWindow(IntPtr ownerTaskbarHwnd)
+        public TaskbarBackdropWindow(IntPtr ownerTaskbarHwnd, bool visible = true)
         {
             _ownerTaskbarHwnd = ownerTaskbarHwnd;
-            RefreshMaterial();
+            RefreshMaterial(visible);
         }
 
-        public void RefreshMaterial()
+        public void RefreshMaterial(bool visible = true)
         {
             if (_disposed || _ownerTaskbarHwnd == IntPtr.Zero)
             {
@@ -134,6 +142,18 @@ namespace RetroBar.Utilities
             bool useAccurateWin11Colors = Settings.Instance.UseAccurateWin11MicaColors;
             bool effectsEnabled = AreSystemTransparencyEffectsEnabled();
 
+            if (_hasAppliedState &&
+                _hwnd != IntPtr.Zero &&
+                _lastMaterial == material &&
+                _lastThemeColor == themeColor &&
+                _lastTintSetting == tintSetting &&
+                _lastAccurateWin11Colors == useAccurateWin11Colors &&
+                _lastEffectsEnabled == effectsEnabled)
+            {
+                SyncToOwner(visible);
+                return;
+            }
+
 #if NET10_0_OR_GREATER
             if (IsWindows11OrGreater && EnsureCompositor())
             {
@@ -145,7 +165,8 @@ namespace RetroBar.Utilities
                 if (EnsureCompositionWindow())
                 {
                     ApplyCompositionBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
-                    SyncToOwner(true);
+                    RecordAppliedState(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                    SyncToOwner(visible);
                     return;
                 }
             }
@@ -161,8 +182,19 @@ namespace RetroBar.Utilities
             {
                 Color effectiveColor = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out _);
                 ApplyLegacyAcrylic(effectiveColor, tintSetting, effectsEnabled);
-                SyncToOwner(true);
+                RecordAppliedState(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                SyncToOwner(visible);
             }
+        }
+
+        private void RecordAppliedState(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled)
+        {
+            _hasAppliedState = true;
+            _lastMaterial = material;
+            _lastThemeColor = themeColor;
+            _lastTintSetting = tintSetting;
+            _lastAccurateWin11Colors = useAccurateWin11Colors;
+            _lastEffectsEnabled = effectsEnabled;
         }
 
         public void SyncToOwner(bool visible)
@@ -246,6 +278,11 @@ namespace RetroBar.Utilities
                 s_dispatcherQueueController = IntPtr.Zero;
             }
 #endif
+            if (s_classRegistered)
+            {
+                UnregisterClassW(WindowClassName, GetModuleHandleW(null));
+                s_classRegistered = false;
+            }
         }
 
         private static bool EnsureWindowClass()
@@ -381,6 +418,9 @@ namespace RetroBar.Utilities
             try { _currentBrush?.Dispose(); } catch { }
             _currentBrush = null;
 
+            try { _currentBackdropBrush?.Dispose(); } catch { }
+            _currentBackdropBrush = null;
+
             try { _fill?.Dispose(); } catch { }
             _fill = null;
 
@@ -395,6 +435,7 @@ namespace RetroBar.Utilities
             }
 
             _usesComposition = false;
+            _hasAppliedState = false;
         }
 
         private static Color GetThemeBaseColor()
@@ -602,26 +643,33 @@ namespace RetroBar.Utilities
             }
 
             CompositionBrush newBrush = null;
+            CompositionBrush newBackdropBrush = null;
             try
             {
-                newBrush = CreateMaterialBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                newBrush = CreateMaterialBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled, out newBackdropBrush);
             }
             catch (Exception e)
             {
                 ShellLogger.Warning($"TaskbarBackdropWindow: Failed to create material brush ({material}): {e.Message}");
-                Color fallback = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out Color fb);
+                try { newBackdropBrush?.Dispose(); } catch { }
+                newBackdropBrush = null;
+                ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out Color fb);
                 newBrush = s_compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, fb.R, fb.G, fb.B));
             }
 
             CompositionBrush oldBrush = _currentBrush;
+            CompositionBrush oldBackdropBrush = _currentBackdropBrush;
             _currentBrush = newBrush;
+            _currentBackdropBrush = newBackdropBrush;
             _fill.Brush = newBrush;
 
             try { oldBrush?.Dispose(); } catch { }
+            try { oldBackdropBrush?.Dispose(); } catch { }
         }
 
-        private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled)
+        private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled, out CompositionBrush ownedBackdropBrush)
         {
+            ownedBackdropBrush = null;
             Color baseColor = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out Color fallbackRgb);
             var fallbackColor = Windows.UI.Color.FromArgb(255, fallbackRgb.R, fallbackRgb.G, fallbackRgb.B);
             if (!effectsEnabled)
@@ -713,12 +761,17 @@ namespace RetroBar.Utilities
                 using CompositionEffectFactory factory = s_compositor.CreateEffectFactory(graphicsEffect);
                 CompositionEffectBrush effectBrush = factory.CreateBrush();
                 effectBrush.SetSourceParameter("Backdrop", backdrop);
+                ownedBackdropBrush = backdrop;
                 return effectBrush;
+            }
+            catch
+            {
+                try { backdrop.Dispose(); } catch { }
+                throw;
             }
             finally
             {
                 Marshal.Release(effectAbi);
-                backdrop.Dispose();
             }
         }
 
@@ -751,6 +804,7 @@ namespace RetroBar.Utilities
 
             private const int E_INVALIDARG = unchecked((int)0x80070057);
             private const int E_POINTER = unchecked((int)0x80004003);
+            private const int E_FAIL = unchecked((int)0x80004005);
 
             private static readonly ComInterfaceEntry* s_entries;
             private const int EntryCount = 4;
@@ -845,9 +899,16 @@ namespace RetroBar.Utilities
             private static int GetEffectId(IntPtr thisPtr, Guid* id)
             {
                 if (id == null) return E_POINTER;
-                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
-                *id = node.EffectId;
-                return 0;
+                try
+                {
+                    var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                    *id = node.EffectId;
+                    return 0;
+                }
+                catch
+                {
+                    return E_FAIL;
+                }
             }
 
             [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
@@ -860,9 +921,16 @@ namespace RetroBar.Utilities
             private static int GetPropertyCount(IntPtr thisPtr, uint* count)
             {
                 if (count == null) return E_POINTER;
-                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
-                *count = (uint)node.Properties.Length;
-                return 0;
+                try
+                {
+                    var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                    *count = (uint)node.Properties.Length;
+                    return 0;
+                }
+                catch
+                {
+                    return E_FAIL;
+                }
             }
 
             [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
@@ -870,21 +938,28 @@ namespace RetroBar.Utilities
             {
                 if (value == null) return E_POINTER;
                 *value = IntPtr.Zero;
-                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
-                if (index >= node.Properties.Length || node.Properties[index] == null)
-                {
-                    return E_INVALIDARG;
-                }
-
-                IntPtr inspectable = MarshalInspectable<object>.FromManaged(node.Properties[index]);
                 try
                 {
-                    Guid iidPropVal = IidPropertyValue;
-                    return Marshal.QueryInterface(inspectable, in iidPropVal, out *value);
+                    var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                    if (index >= node.Properties.Length || node.Properties[index] == null)
+                    {
+                        return E_INVALIDARG;
+                    }
+
+                    IntPtr inspectable = MarshalInspectable<object>.FromManaged(node.Properties[index]);
+                    try
+                    {
+                        Guid iidPropVal = IidPropertyValue;
+                        return Marshal.QueryInterface(inspectable, in iidPropVal, out *value);
+                    }
+                    finally
+                    {
+                        if (inspectable != IntPtr.Zero) Marshal.Release(inspectable);
+                    }
                 }
-                finally
+                catch
                 {
-                    if (inspectable != IntPtr.Zero) Marshal.Release(inspectable);
+                    return E_FAIL;
                 }
             }
 
@@ -893,43 +968,57 @@ namespace RetroBar.Utilities
             {
                 if (source == null) return E_POINTER;
                 *source = IntPtr.Zero;
-                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
-                if (index >= node.Sources.Length || node.Sources[index] == null)
+                try
                 {
+                    var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                    if (index >= node.Sources.Length || node.Sources[index] == null)
+                    {
+                        return E_INVALIDARG;
+                    }
+
+                    object src = node.Sources[index];
+                    if (src is D2DEffectNode childNode)
+                    {
+                        IntPtr childPtr = Instance.GetOrCreateComInterfaceForObject(childNode, CreateComInterfaceFlags.None);
+                        try
+                        {
+                            Guid iidSrc = IidGraphicsEffectSource;
+                            return Marshal.QueryInterface(childPtr, in iidSrc, out *source);
+                        }
+                        finally
+                        {
+                            Marshal.Release(childPtr);
+                        }
+                    }
+
+                    if (src is IGraphicsEffectSource effectSource)
+                    {
+                        *source = MarshalInterface<IGraphicsEffectSource>.FromManaged(effectSource);
+                        return *source != IntPtr.Zero ? 0 : E_INVALIDARG;
+                    }
+
                     return E_INVALIDARG;
                 }
-
-                object src = node.Sources[index];
-                if (src is D2DEffectNode childNode)
+                catch
                 {
-                    IntPtr childPtr = Instance.GetOrCreateComInterfaceForObject(childNode, CreateComInterfaceFlags.None);
-                    try
-                    {
-                        Guid iidSrc = IidGraphicsEffectSource;
-                        return Marshal.QueryInterface(childPtr, in iidSrc, out *source);
-                    }
-                    finally
-                    {
-                        Marshal.Release(childPtr);
-                    }
+                    return E_FAIL;
                 }
-
-                if (src is IGraphicsEffectSource effectSource)
-                {
-                    *source = MarshalInterface<IGraphicsEffectSource>.FromManaged(effectSource);
-                    return *source != IntPtr.Zero ? 0 : E_INVALIDARG;
-                }
-
-                return E_INVALIDARG;
             }
 
             [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
             private static int GetSourceCount(IntPtr thisPtr, uint* count)
             {
                 if (count == null) return E_POINTER;
-                var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
-                *count = (uint)node.Sources.Length;
-                return 0;
+                try
+                {
+                    var node = ComInterfaceDispatch.GetInstance<D2DEffectNode>((ComInterfaceDispatch*)thisPtr);
+                    *count = (uint)node.Sources.Length;
+                    return 0;
+                }
+                catch
+                {
+                    return E_FAIL;
+                }
             }
         }
 
@@ -998,6 +1087,9 @@ namespace RetroBar.Utilities
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern ushort RegisterClassExW(ref WNDCLASSEX lpwcx);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool UnregisterClassW(string lpClassName, IntPtr hInstance);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr CreateWindowExW(
