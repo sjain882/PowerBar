@@ -594,7 +594,7 @@ namespace RetroBar.Utilities
             set => Set(ref _softEdgeCrossfade, value);
         }
 
-        private int _softEdgeCrossfadeSize = 10;
+        private int _softEdgeCrossfadeSize = 12;
         public int SoftEdgeCrossfadeSize
         {
             get => _softEdgeCrossfadeSize;

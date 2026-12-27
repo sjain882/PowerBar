@@ -92,12 +92,19 @@ namespace RetroBar.Utilities
 
         private DesktopWindowTarget _target;
         private Windows.UI.Composition.ContainerVisual _root;
+        private SpriteVisual _blurOverhang;
         private SpriteVisual _fill;
         private CompositionBrush _currentBrush;
         private CompositionBrush _currentBackdropBrush;
         private CompositionMaskBrush _maskBrush;
         private CompositionLinearGradientBrush _fadeGradientBrush;
         private readonly List<CompositionColorGradientStop> _fadeStops = new();
+        private CompositionMaskBrush _blurMaskBrush;
+        private CompositionBrush _blurEffectBrush;
+        private CompositionBrush _blurHostBackdropBrush;
+        private CompositionLinearGradientBrush _blurGradientBrush;
+        private readonly List<CompositionColorGradientStop> _blurStops = new();
+        private float _lastBlurSigma = -1f;
 
         private bool _hasAppliedFadeState;
         private int _lastAppliedFadePx = -1;
@@ -105,6 +112,7 @@ namespace RetroBar.Utilities
         private AppBarEdge _lastAppliedEdge = AppBarEdge.Bottom;
         private bool _lastAppliedOverhangOnly;
         private Color _lastAppliedOverhangColor;
+        private bool _lastAppliedEffectsEnabled;
 #endif
 
         public bool IsActive => !_disposed && _hwnd != IntPtr.Zero && IsCompanionWindowNeeded();
@@ -344,7 +352,7 @@ namespace RetroBar.Utilities
             if (_usesComposition)
             {
                 int totalExtent = (_currentEdge == AppBarEdge.Bottom || _currentEdge == AppBarEdge.Top) ? winH : winW;
-                ApplySoftEdgeVisualState(fadePx, totalExtent, _currentEdge, overhangOnly, _lastThemeColor);
+                ApplySoftEdgeVisualState(fadePx, totalExtent, _currentEdge, overhangOnly, _lastThemeColor, _lastEffectsEnabled);
             }
 #endif
 
@@ -569,6 +577,9 @@ namespace RetroBar.Utilities
             DisposeFadeBrushes();
             ClearMaterialBrushes();
 
+            try { _blurOverhang?.Dispose(); } catch { }
+            _blurOverhang = null;
+
             try { _fill?.Dispose(); } catch { }
             _fill = null;
 
@@ -768,6 +779,10 @@ namespace RetroBar.Utilities
                 _root = s_compositor.CreateContainerVisual();
                 _root.RelativeSizeAdjustment = new System.Numerics.Vector2(1.0f, 1.0f);
 
+                _blurOverhang = s_compositor.CreateSpriteVisual();
+                _blurOverhang.IsVisible = false;
+                _root.Children.InsertAtBottom(_blurOverhang);
+
                 _fill = s_compositor.CreateSpriteVisual();
                 _fill.RelativeSizeAdjustment = new System.Numerics.Vector2(1.0f, 1.0f);
                 _root.Children.InsertAtTop(_fill);
@@ -843,6 +858,26 @@ namespace RetroBar.Utilities
 
         private void DisposeFadeBrushes()
         {
+            if (_blurOverhang != null)
+            {
+                try { _blurOverhang.IsVisible = false; } catch { }
+                try { _blurOverhang.Brush = null; } catch { }
+            }
+
+            if (_blurMaskBrush != null)
+            {
+                try { _blurMaskBrush.Source = null; } catch { }
+                try { _blurMaskBrush.Mask = null; } catch { }
+                try { _blurMaskBrush.Dispose(); } catch { }
+                _blurMaskBrush = null;
+            }
+
+            ClearBlurEffectBrush();
+            ClearStops(_blurGradientBrush, _blurStops);
+
+            try { _blurGradientBrush?.Dispose(); } catch { }
+            _blurGradientBrush = null;
+
             if (_fill != null && (_fill.Brush == _maskBrush || _fill.Brush == _fadeGradientBrush))
             {
                 try { _fill.Brush = _currentBrush; } catch { }
@@ -856,28 +891,190 @@ namespace RetroBar.Utilities
                 _maskBrush = null;
             }
 
-            ClearFadeStops();
+            ClearStops(_fadeGradientBrush, _fadeStops);
 
             try { _fadeGradientBrush?.Dispose(); } catch { }
             _fadeGradientBrush = null;
             _hasAppliedFadeState = false;
         }
 
-        private void ClearFadeStops()
+        private void ClearBlurEffectBrush()
         {
-            if (_fadeGradientBrush != null)
+            if (_blurMaskBrush != null)
             {
-                try { _fadeGradientBrush.ColorStops.Clear(); } catch { }
+                try { _blurMaskBrush.Source = null; } catch { }
             }
 
-            for (int i = 0; i < _fadeStops.Count; i++)
-            {
-                try { _fadeStops[i].Dispose(); } catch { }
-            }
-            _fadeStops.Clear();
+            try { _blurEffectBrush?.Dispose(); } catch { }
+            _blurEffectBrush = null;
+
+            try { _blurHostBackdropBrush?.Dispose(); } catch { }
+            _blurHostBackdropBrush = null;
+            _lastBlurSigma = -1f;
         }
 
-        private void ApplySoftEdgeVisualState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor)
+        private static void ClearStops(CompositionLinearGradientBrush brush, List<CompositionColorGradientStop> stops)
+        {
+            if (brush != null)
+            {
+                try { brush.ColorStops.Clear(); } catch { }
+            }
+
+            for (int i = 0; i < stops.Count; i++)
+            {
+                try { stops[i].Dispose(); } catch { }
+            }
+            stops.Clear();
+        }
+
+        private static void SetEdgeGradientDirection(CompositionLinearGradientBrush brush, AppBarEdge edge)
+        {
+            brush.MappingMode = CompositionMappingMode.Relative;
+            switch (edge)
+            {
+                case AppBarEdge.Bottom:
+                    brush.StartPoint = new Vector2(0f, 0f);
+                    brush.EndPoint = new Vector2(0f, 1f);
+                    break;
+                case AppBarEdge.Top:
+                    brush.StartPoint = new Vector2(0f, 1f);
+                    brush.EndPoint = new Vector2(0f, 0f);
+                    break;
+                case AppBarEdge.Left:
+                    brush.StartPoint = new Vector2(1f, 0f);
+                    brush.EndPoint = new Vector2(0f, 0f);
+                    break;
+                case AppBarEdge.Right:
+                    brush.StartPoint = new Vector2(0f, 0f);
+                    brush.EndPoint = new Vector2(1f, 0f);
+                    break;
+            }
+        }
+
+        private void EnsureOverhangBlurBrush(float sigma)
+        {
+            if (_blurEffectBrush != null && Math.Abs(_lastBlurSigma - sigma) < 0.25f)
+            {
+                return;
+            }
+
+            ClearBlurEffectBrush();
+
+            CompositionBrush hostBackdrop = s_compositor.CreateHostBackdropBrush();
+            var sourceParam = new CompositionEffectSourceParameter("Backdrop");
+            var blurNode = new D2DEffectNode(
+                D2DEffectComWrappers.ClsidD2D1GaussianBlur,
+                [
+                    PropertyValue.CreateSingle(sigma), // StandardDeviation
+                    PropertyValue.CreateUInt32(1),     // Optimization: Balanced
+                    PropertyValue.CreateUInt32(1),     // BorderMode: Hard (clamp to visual bounds)
+                ],
+                [sourceParam]);
+
+            IntPtr effectAbi = D2DEffectComWrappers.Instance.GetOrCreateComInterfaceForObject(blurNode, CreateComInterfaceFlags.None);
+            try
+            {
+                IGraphicsEffect graphicsEffect = MarshalInterface<IGraphicsEffect>.FromAbi(effectAbi);
+                using CompositionEffectFactory factory = s_compositor.CreateEffectFactory(graphicsEffect);
+                CompositionEffectBrush fx = factory.CreateBrush();
+                fx.SetSourceParameter("Backdrop", hostBackdrop);
+                _blurEffectBrush = fx;
+                _blurHostBackdropBrush = hostBackdrop;
+                _lastBlurSigma = sigma;
+            }
+            catch
+            {
+                try { hostBackdrop.Dispose(); } catch { }
+                throw;
+            }
+            finally
+            {
+                Marshal.Release(effectAbi);
+            }
+        }
+
+        private void ApplyOverhangBlurVisual(int fadePx, float fadeFraction, AppBarEdge edge, bool overhangOnly, bool effectsEnabled)
+        {
+            if (_blurOverhang == null)
+            {
+                return;
+            }
+
+            if (!effectsEnabled || fadePx <= 0)
+            {
+                _blurOverhang.IsVisible = false;
+                return;
+            }
+
+            try
+            {
+                if (overhangOnly)
+                {
+                    _blurOverhang.RelativeOffsetAdjustment = Vector3.Zero;
+                    _blurOverhang.RelativeSizeAdjustment = Vector2.One;
+                }
+                else
+                {
+                    switch (edge)
+                    {
+                        case AppBarEdge.Bottom:
+                            _blurOverhang.RelativeOffsetAdjustment = Vector3.Zero;
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(1f, fadeFraction);
+                            break;
+                        case AppBarEdge.Top:
+                            _blurOverhang.RelativeOffsetAdjustment = new Vector3(0f, 1f - fadeFraction, 0f);
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(1f, fadeFraction);
+                            break;
+                        case AppBarEdge.Left:
+                            _blurOverhang.RelativeOffsetAdjustment = new Vector3(1f - fadeFraction, 0f, 0f);
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(fadeFraction, 1f);
+                            break;
+                        case AppBarEdge.Right:
+                            _blurOverhang.RelativeOffsetAdjustment = Vector3.Zero;
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(fadeFraction, 1f);
+                            break;
+                    }
+                }
+
+                // Softly blur the maximized app's bottom border/chrome inside the overhang so 1px window frames dissolve cleanly
+                float sigma = Math.Clamp(fadePx * 0.45f, 2.0f, 9.0f);
+                EnsureOverhangBlurBrush(sigma);
+
+                _blurGradientBrush ??= s_compositor.CreateLinearGradientBrush();
+                SetEdgeGradientDirection(_blurGradientBrush, edge);
+                ClearStops(_blurGradientBrush, _blurStops);
+
+                // Ramp blur mask smoothly from 0 at outer edge to full strength by 65% of the overhang
+                const float blurRampEnd = 0.65f;
+                const int blurSteps = 4;
+                for (int i = 0; i <= blurSteps; i++)
+                {
+                    float u = (float)i / blurSteps;
+                    float smooth = u * u * (3f - 2f * u);
+                    byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * 255f), 0, 255);
+                    var stop = s_compositor.CreateColorGradientStop(u * blurRampEnd, Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
+                    _blurStops.Add(stop);
+                    _blurGradientBrush.ColorStops.Add(stop);
+                }
+
+                var blurEndStop = s_compositor.CreateColorGradientStop(1.0f, Windows.UI.Color.FromArgb(255, 255, 255, 255));
+                _blurStops.Add(blurEndStop);
+                _blurGradientBrush.ColorStops.Add(blurEndStop);
+
+                _blurMaskBrush ??= s_compositor.CreateMaskBrush();
+                _blurMaskBrush.Source = _blurEffectBrush;
+                _blurMaskBrush.Mask = _blurGradientBrush;
+                _blurOverhang.Brush = _blurMaskBrush;
+                _blurOverhang.IsVisible = true;
+            }
+            catch (Exception ex)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to apply overhang blur: {ex.Message}");
+                _blurOverhang.IsVisible = false;
+            }
+        }
+
+        private void ApplySoftEdgeVisualState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor, bool effectsEnabled)
         {
             if (s_compositor == null || _fill == null)
             {
@@ -889,6 +1086,7 @@ namespace RetroBar.Utilities
                 _lastAppliedTotalExtent == totalExtent &&
                 _lastAppliedEdge == edge &&
                 _lastAppliedOverhangOnly == overhangOnly &&
+                _lastAppliedEffectsEnabled == effectsEnabled &&
                 (!overhangOnly || _lastAppliedOverhangColor == overhangColor))
             {
                 return;
@@ -898,6 +1096,11 @@ namespace RetroBar.Utilities
             {
                 if (fadePx <= 0 || totalExtent <= 0)
                 {
+                    if (_blurOverhang != null)
+                    {
+                        _blurOverhang.IsVisible = false;
+                    }
+
                     if (!overhangOnly)
                     {
                         _fill.Brush = _currentBrush;
@@ -907,47 +1110,31 @@ namespace RetroBar.Utilities
                         _fill.Brush = null;
                     }
 
-                    RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor);
+                    RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
                     return;
                 }
 
                 float fadeFraction = overhangOnly ? 1.0f : Math.Clamp((float)fadePx / totalExtent, 0.001f, 1.0f);
 
-                _fadeGradientBrush ??= s_compositor.CreateLinearGradientBrush();
-                _fadeGradientBrush.MappingMode = CompositionMappingMode.Relative;
+                ApplyOverhangBlurVisual(fadePx, fadeFraction, edge, overhangOnly, effectsEnabled);
 
-                switch (edge)
-                {
-                    case AppBarEdge.Bottom:
-                        _fadeGradientBrush.StartPoint = new Vector2(0f, 0f);
-                        _fadeGradientBrush.EndPoint = new Vector2(0f, 1f);
-                        break;
-                    case AppBarEdge.Top:
-                        _fadeGradientBrush.StartPoint = new Vector2(0f, 1f);
-                        _fadeGradientBrush.EndPoint = new Vector2(0f, 0f);
-                        break;
-                    case AppBarEdge.Left:
-                        _fadeGradientBrush.StartPoint = new Vector2(1f, 0f);
-                        _fadeGradientBrush.EndPoint = new Vector2(0f, 0f);
-                        break;
-                    case AppBarEdge.Right:
-                        _fadeGradientBrush.StartPoint = new Vector2(0f, 0f);
-                        _fadeGradientBrush.EndPoint = new Vector2(1f, 0f);
-                        break;
-                }
+                _fadeGradientBrush ??= s_compositor.CreateLinearGradientBrush();
+                SetEdgeGradientDirection(_fadeGradientBrush, edge);
 
                 byte r = overhangOnly ? overhangColor.R : (byte)255;
                 byte g = overhangOnly ? overhangColor.G : (byte)255;
                 byte b = overhangOnly ? overhangColor.B : (byte)255;
 
-                ClearFadeStops();
+                ClearStops(_fadeGradientBrush, _fadeStops);
 
-                // Smoothstep curve (zero slope at both 0 and fadeFraction) prevents Mach-band creases
-                const int rampSteps = 5;
+                // Front-loaded smoothstep (u^0.75) reaches high opacity over the final 3-4px where app window borders sit
+                // while keeping zero slope at both ends to prevent Mach-band creases.
+                const int rampSteps = 6;
                 for (int i = 0; i <= rampSteps; i++)
                 {
                     float u = (float)i / rampSteps;
-                    float smooth = u * u * (3f - 2f * u);
+                    float shaped = MathF.Pow(u, 0.75f);
+                    float smooth = shaped * shaped * (3f - 2f * shaped);
                     byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * 255f), 0, 255);
                     var stop = s_compositor.CreateColorGradientStop(u * fadeFraction, Windows.UI.Color.FromArgb(alpha, r, g, b));
                     _fadeStops.Add(stop);
@@ -973,11 +1160,15 @@ namespace RetroBar.Utilities
                     _fill.Brush = _maskBrush;
                 }
 
-                RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor);
+                RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
             }
             catch (Exception ex)
             {
                 ShellLogger.Warning($"TaskbarBackdropWindow: Failed to apply soft edge mask: {ex.Message}");
+                if (_blurOverhang != null)
+                {
+                    _blurOverhang.IsVisible = false;
+                }
                 if (!overhangOnly)
                 {
                     _fill.Brush = _currentBrush;
@@ -985,7 +1176,7 @@ namespace RetroBar.Utilities
             }
         }
 
-        private void RecordFadeState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor)
+        private void RecordFadeState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor, bool effectsEnabled)
         {
             _hasAppliedFadeState = true;
             _lastAppliedFadePx = fadePx;
@@ -993,6 +1184,7 @@ namespace RetroBar.Utilities
             _lastAppliedEdge = edge;
             _lastAppliedOverhangOnly = overhangOnly;
             _lastAppliedOverhangColor = overhangColor;
+            _lastAppliedEffectsEnabled = effectsEnabled;
         }
 
         private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled, out CompositionBrush ownedBackdropBrush)
@@ -1123,6 +1315,7 @@ namespace RetroBar.Utilities
 
             public static readonly Guid ClsidD2D1Flood = new(0x61C23C20, 0xAE69, 0x4D8E, 0x94, 0xCF, 0x50, 0x07, 0x8D, 0xF6, 0x38, 0xF2);
             public static readonly Guid ClsidD2D1Blend = new(0x81C5B77B, 0x13F8, 0x4CDD, 0xAD, 0x20, 0xC8, 0x90, 0x54, 0x7A, 0xC6, 0x5D);
+            public static readonly Guid ClsidD2D1GaussianBlur = new(0x1FEB6D69, 0x2FE6, 0x4AC9, 0x8C, 0x58, 0x1D, 0x7F, 0x93, 0xE7, 0xA6, 0xA5);
 
             private static readonly Guid IidInspectable = new(0xAF86E2E0, 0xB12D, 0x4C6A, 0x9C, 0x5A, 0xD7, 0xAA, 0x65, 0x10, 0x1E, 0x90);
             private static readonly Guid IidGraphicsEffect = new(0xCB51C0CE, 0x8FE6, 0x4636, 0xB2, 0x02, 0x86, 0x1F, 0xAA, 0x07, 0xD8, 0xF3);
