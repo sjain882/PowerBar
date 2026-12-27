@@ -129,6 +129,7 @@ namespace RetroBar.Utilities
 
             Color themeColor = GetThemeBaseColor();
             int tintSetting = Settings.Instance.BackdropThemeTint;
+            bool useAccurateWin11Colors = Settings.Instance.UseAccurateWin11MicaColors;
             bool effectsEnabled = AreSystemTransparencyEffectsEnabled();
 
 #if NET10_0_OR_GREATER
@@ -141,7 +142,7 @@ namespace RetroBar.Utilities
 
                 if (EnsureCompositionWindow())
                 {
-                    ApplyCompositionBrush(material, themeColor, tintSetting, effectsEnabled);
+                    ApplyCompositionBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
                     SyncToOwner(true);
                     return;
                 }
@@ -156,7 +157,8 @@ namespace RetroBar.Utilities
 
             if (EnsureLegacyWindow())
             {
-                ApplyLegacyAcrylic(themeColor, tintSetting, effectsEnabled);
+                Color effectiveColor = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out _);
+                ApplyLegacyAcrylic(effectiveColor, tintSetting, effectsEnabled);
                 SyncToOwner(true);
             }
         }
@@ -403,6 +405,42 @@ namespace RetroBar.Utilities
             return Color.FromRgb(0x20, 0x20, 0x20);
         }
 
+        private static bool IsDarkColor(Color color)
+        {
+            return (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) < 128.0;
+        }
+
+        private static Color ResolveEffectiveBaseColor(ResolvedBackdropMaterial material, Color themeColor, bool useAccurateWin11Colors, out Color fallbackColor)
+        {
+            if (!useAccurateWin11Colors)
+            {
+                fallbackColor = themeColor;
+                return themeColor;
+            }
+
+            bool isDark = IsDarkColor(themeColor);
+            switch (material)
+            {
+                case ResolvedBackdropMaterial.Mica:
+                    fallbackColor = isDark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF3, 0xF3, 0xF3);
+                    return fallbackColor;
+                case ResolvedBackdropMaterial.MicaAlt:
+                    fallbackColor = isDark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xE8, 0xE8, 0xE8);
+                    return isDark ? Color.FromRgb(0x0A, 0x0A, 0x0A) : Color.FromRgb(0xDA, 0xDA, 0xDA);
+                default: // Acrylic
+                    fallbackColor = isDark ? Color.FromRgb(0x54, 0x54, 0x54) : Color.FromRgb(0xD3, 0xD3, 0xD3);
+                    return fallbackColor;
+            }
+        }
+
+        private static float PiecewiseLerp(float t, float at0, float at50, float at100)
+        {
+            t = Math.Clamp(t, 0.0f, 1.0f);
+            return t <= 0.5f
+                ? at0 + (at50 - at0) * (t * 2.0f)
+                : at50 + (at100 - at50) * ((t - 0.5f) * 2.0f);
+        }
+
         private static bool AreSystemTransparencyEffectsEnabled()
         {
             try
@@ -554,7 +592,7 @@ namespace RetroBar.Utilities
             }
         }
 
-        private void ApplyCompositionBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool effectsEnabled)
+        private void ApplyCompositionBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled)
         {
             if (s_compositor == null || _fill == null)
             {
@@ -564,12 +602,13 @@ namespace RetroBar.Utilities
             CompositionBrush newBrush = null;
             try
             {
-                newBrush = CreateMaterialBrush(material, themeColor, tintSetting, effectsEnabled);
+                newBrush = CreateMaterialBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
             }
             catch (Exception e)
             {
                 ShellLogger.Warning($"TaskbarBackdropWindow: Failed to create material brush ({material}): {e.Message}");
-                newBrush = s_compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, themeColor.R, themeColor.G, themeColor.B));
+                Color fallback = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out Color fb);
+                newBrush = s_compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, fb.R, fb.G, fb.B));
             }
 
             CompositionBrush oldBrush = _currentBrush;
@@ -579,9 +618,10 @@ namespace RetroBar.Utilities
             try { oldBrush?.Dispose(); } catch { }
         }
 
-        private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool effectsEnabled)
+        private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled)
         {
-            var fallbackColor = Windows.UI.Color.FromArgb(255, themeColor.R, themeColor.G, themeColor.B);
+            Color baseColor = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out Color fallbackRgb);
+            var fallbackColor = Windows.UI.Color.FromArgb(255, fallbackRgb.R, fallbackRgb.G, fallbackRgb.B);
             if (!effectsEnabled)
             {
                 return s_compositor.CreateColorBrush(fallbackColor);
@@ -597,13 +637,12 @@ namespace RetroBar.Utilities
                 return s_compositor.CreateColorBrush(fallbackColor);
             }
 
-            double luminance = 0.2126 * themeColor.R + 0.7152 * themeColor.G + 0.0722 * themeColor.B;
-            bool isDark = luminance < 128.0;
-            float tintFactor = Math.Clamp(tintSetting, 0, 100) / 100.0f;
+            bool isDark = IsDarkColor(themeColor);
+            float t = Math.Clamp(tintSetting, 0, 100) / 100.0f;
 
-            float r = themeColor.R / 255.0f;
-            float g = themeColor.G / 255.0f;
-            float b = themeColor.B / 255.0f;
+            float r = baseColor.R / 255.0f;
+            float g = baseColor.G / 255.0f;
+            float b = baseColor.B / 255.0f;
 
             float luminosityOpacity;
             float tintOpacity;
@@ -611,32 +650,32 @@ namespace RetroBar.Utilities
             switch (material)
             {
                 case ResolvedBackdropMaterial.Mica:
-                    luminosityOpacity = 1.0f;
+                    // 0% = pure wallpaper chroma; 50% = Win11 / Start Menu Styler balance; 50-100% = generous right-side tint range
+                    luminosityOpacity = isDark
+                        ? PiecewiseLerp(t, 0.65f, 0.90f, 1.00f)
+                        : PiecewiseLerp(t, 0.85f, 1.00f, 1.00f);
                     tintOpacity = isDark
-                        ? 0.40f + 0.50f * tintFactor
-                        : 0.20f + 0.55f * tintFactor;
+                        ? PiecewiseLerp(t, 0.00f, 0.60f, 1.00f)
+                        : PiecewiseLerp(t, 0.00f, 0.50f, 1.00f);
                     break;
                 case ResolvedBackdropMaterial.MicaAlt:
-                    // Mica Alt uses deeper base luminance and lets more wallpaper color bleed through
-                    if (isDark)
+                    if (!useAccurateWin11Colors)
                     {
-                        r *= 0.65f;
-                        g *= 0.65f;
-                        b *= 0.65f;
-                        tintOpacity = 0.45f * tintFactor;
+                        float scale = isDark ? 0.65f : 0.88f;
+                        r *= scale;
+                        g *= scale;
+                        b *= scale;
                     }
-                    else
-                    {
-                        r *= 0.88f;
-                        g *= 0.88f;
-                        b *= 0.88f;
-                        tintOpacity = 0.15f + 0.45f * tintFactor;
-                    }
-                    luminosityOpacity = 1.0f;
+                    luminosityOpacity = isDark
+                        ? PiecewiseLerp(t, 0.75f, 1.00f, 1.00f)
+                        : PiecewiseLerp(t, 0.90f, 1.00f, 1.00f);
+                    tintOpacity = isDark
+                        ? PiecewiseLerp(t, 0.00f, 0.15f, 0.95f)
+                        : PiecewiseLerp(t, 0.00f, 0.40f, 0.95f);
                     break;
                 default: // Acrylic
-                    luminosityOpacity = 0.50f + 0.30f * tintFactor;
-                    tintOpacity = 0.10f + 0.50f * tintFactor;
+                    luminosityOpacity = PiecewiseLerp(t, 0.50f, 0.68f, 0.95f);
+                    tintOpacity = PiecewiseLerp(t, 0.00f, 0.20f, 0.85f);
                     break;
             }
 

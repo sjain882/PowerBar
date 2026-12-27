@@ -566,11 +566,18 @@ namespace RetroBar.Utilities
             set => SetEnum(ref _backdropMaterial, value);
         }
 
-        private int _backdropThemeTint = 60;
+        private int _backdropThemeTint = 50;
         public int BackdropThemeTint
         {
             get => _backdropThemeTint;
             set => Set(ref _backdropThemeTint, Math.Clamp(value, 0, 100));
+        }
+
+        private bool _useAccurateWin11MicaColors = true;
+        public bool UseAccurateWin11MicaColors
+        {
+            get => _useAccurateWin11MicaColors;
+            set => Set(ref _useAccurateWin11MicaColors, value);
         }
         #endregion
         

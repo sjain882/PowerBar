@@ -712,6 +712,10 @@
                                         Margin="0,4,0,3"
                                         Width="193" />
                             </DockPanel>
+                            <CheckBox x:Name="cbUseAccurateWin11MicaColors"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=UseAccurateWin11MicaColors, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource use_accurate_w11_mica_colors}" />
+                            </CheckBox>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>

@@ -49,6 +49,7 @@
         <s:String>Mica Alt (Windows 11 only)</s:String>
     </x:Array>
     <s:String x:Key="backdrop_theme_tint_text">Theme color _tint:</s:String>
+    <s:String x:Key="use_accurate_w11_mica_colors">Use accurate _W11 Mica background colours</s:String>
     <s:String x:Key="location_text">Locat_ion:</s:String>
     <s:String x:Key="location_tip">Change the taskbar location on screen.</s:String>
     <x:Array x:Key="location_values" Type="s:String">

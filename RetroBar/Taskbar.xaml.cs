@@ -203,7 +203,8 @@ namespace RetroBar
                     _backdropWindow = null;
                 }
             }
-            else if (e.PropertyName == nameof(Settings.BackdropThemeTint))
+            else if (e.PropertyName == nameof(Settings.BackdropThemeTint) ||
+                     e.PropertyName == nameof(Settings.UseAccurateWin11MicaColors))
             {
                 _backdropWindow?.RefreshMaterial();
             }
