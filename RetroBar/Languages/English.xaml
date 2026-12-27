@@ -51,6 +51,9 @@
     <s:String x:Key="backdrop_light_theme_tint_text">Light theme _tint:</s:String>
     <s:String x:Key="backdrop_dark_theme_tint_text">Dark theme ti_nt:</s:String>
     <s:String x:Key="use_accurate_w11_mica_colors">Use accurate _W11 Mica background colours</s:String>
+    <s:String x:Key="soft_edge_crossfade">Soften inner _edge (crossfade)</s:String>
+    <s:String x:Key="soft_edge_crossfade_size_text">Crossfade si_ze:</s:String>
+    <s:String x:Key="soft_edge_crossfade_maximized_only">Only when a window is ma_ximized</s:String>
     <s:String x:Key="location_text">Locat_ion:</s:String>
     <s:String x:Key="location_tip">Change the taskbar location on screen.</s:String>
     <x:Array x:Key="location_values" Type="s:String">

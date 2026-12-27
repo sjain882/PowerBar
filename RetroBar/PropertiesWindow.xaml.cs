@@ -108,7 +108,8 @@ namespace RetroBar
             {
                 UpdateThemeOverrideUI();
             }
-            else if (e.PropertyName == nameof(Settings.BackdropMaterial))
+            else if (e.PropertyName == nameof(Settings.BackdropMaterial) ||
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfade))
             {
                 UpdateBackdropUI();
             }
@@ -231,6 +232,12 @@ namespace RetroBar
             sldBackdropLightThemeTint.IsEnabled = enabled;
             sldBackdropDarkThemeTint.IsEnabled = enabled;
             cbUseAccurateWin11MicaColors.IsEnabled = enabled;
+
+            bool softEdgeSupported = TaskbarBackdropWindow.SupportsCompositionSoftEdge;
+            bool softEdgeEnabled = softEdgeSupported && Settings.Instance.SoftEdgeCrossfade;
+            cbSoftEdgeCrossfade.IsEnabled = softEdgeSupported;
+            sldSoftEdgeCrossfadeSize.IsEnabled = softEdgeEnabled;
+            cbSoftEdgeCrossfadeMaximizedOnly.IsEnabled = softEdgeEnabled;
         }
 
         private void LoadThemes()

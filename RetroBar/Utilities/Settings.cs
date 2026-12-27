@@ -586,6 +586,27 @@ namespace RetroBar.Utilities
             get => _useAccurateWin11MicaColors;
             set => Set(ref _useAccurateWin11MicaColors, value);
         }
+
+        private bool _softEdgeCrossfade = true;
+        public bool SoftEdgeCrossfade
+        {
+            get => _softEdgeCrossfade;
+            set => Set(ref _softEdgeCrossfade, value);
+        }
+
+        private int _softEdgeCrossfadeSize = 10;
+        public int SoftEdgeCrossfadeSize
+        {
+            get => _softEdgeCrossfadeSize;
+            set => Set(ref _softEdgeCrossfadeSize, Math.Clamp(value, 2, 32));
+        }
+
+        private bool _softEdgeCrossfadeMaximizedOnly = false;
+        public bool SoftEdgeCrossfadeMaximizedOnly
+        {
+            get => _softEdgeCrossfadeMaximizedOnly;
+            set => Set(ref _softEdgeCrossfadeMaximizedOnly, value);
+        }
         #endregion
         
         #region Old Properties

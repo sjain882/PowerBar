@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
+using ManagedShell.AppBar;
 using ManagedShell.Common.Logging;
 using ManagedShell.Interop;
 using Microsoft.Win32;
@@ -77,6 +79,11 @@ namespace RetroBar.Utilities
         private int _lastTintSetting;
         private bool _lastAccurateWin11Colors;
         private bool _lastEffectsEnabled;
+        private bool _lastSoftEdgeEnabled;
+
+        private AppBarEdge _currentEdge = AppBarEdge.Bottom;
+        private double _currentDpiScale = 1.0;
+        private bool _currentHasMaximizedWindow;
 
 #if NET10_0_OR_GREATER
         private static IntPtr s_dispatcherQueueController;
@@ -88,12 +95,28 @@ namespace RetroBar.Utilities
         private SpriteVisual _fill;
         private CompositionBrush _currentBrush;
         private CompositionBrush _currentBackdropBrush;
+        private CompositionMaskBrush _maskBrush;
+        private CompositionLinearGradientBrush _fadeGradientBrush;
+        private readonly List<CompositionColorGradientStop> _fadeStops = new();
+
+        private bool _hasAppliedFadeState;
+        private int _lastAppliedFadePx = -1;
+        private int _lastAppliedTotalExtent = -1;
+        private AppBarEdge _lastAppliedEdge = AppBarEdge.Bottom;
+        private bool _lastAppliedOverhangOnly;
+        private Color _lastAppliedOverhangColor;
 #endif
 
-        public bool IsActive => !_disposed && _hwnd != IntPtr.Zero && ResolveMaterial(Settings.Instance.BackdropMaterial) != ResolvedBackdropMaterial.None;
+        public bool IsActive => !_disposed && _hwnd != IntPtr.Zero && IsCompanionWindowNeeded();
 
         public static bool IsWindows11OrGreater => Environment.OSVersion.Version.Build >= 22000;
         public static bool IsWindows11_22H2OrGreater => Environment.OSVersion.Version.Build >= 22621;
+        public static bool SupportsCompositionSoftEdge =>
+#if NET10_0_OR_GREATER
+            Environment.OSVersion.Version.Build >= 17763;
+#else
+            false;
+#endif
 
         public static ResolvedBackdropMaterial ResolveMaterial(TaskbarBackdropMaterialOption option)
         {
@@ -115,9 +138,17 @@ namespace RetroBar.Utilities
             return ResolveMaterial(Settings.Instance.BackdropMaterial) != ResolvedBackdropMaterial.None;
         }
 
-        public TaskbarBackdropWindow(IntPtr ownerTaskbarHwnd, bool visible = true)
+        public static bool IsCompanionWindowNeeded()
+        {
+            return IsBackdropEnabledInSettings() || (Settings.Instance.SoftEdgeCrossfade && SupportsCompositionSoftEdge);
+        }
+
+        public TaskbarBackdropWindow(IntPtr ownerTaskbarHwnd, bool visible = true, AppBarEdge edge = AppBarEdge.Bottom, double dpiScale = 1.0, bool hasMaximizedWindow = false)
         {
             _ownerTaskbarHwnd = ownerTaskbarHwnd;
+            _currentEdge = edge;
+            _currentDpiScale = dpiScale > 0 ? dpiScale : 1.0;
+            _currentHasMaximizedWindow = hasMaximizedWindow;
             RefreshMaterial(visible);
         }
 
@@ -129,7 +160,8 @@ namespace RetroBar.Utilities
             }
 
             ResolvedBackdropMaterial material = ResolveMaterial(Settings.Instance.BackdropMaterial);
-            if (material == ResolvedBackdropMaterial.None)
+            bool softEdgeEnabled = Settings.Instance.SoftEdgeCrossfade && SupportsCompositionSoftEdge;
+            if (material == ResolvedBackdropMaterial.None && !softEdgeEnabled)
             {
                 DestroyBackdropWindow();
                 return;
@@ -148,14 +180,16 @@ namespace RetroBar.Utilities
                 _lastThemeColor == themeColor &&
                 _lastTintSetting == tintSetting &&
                 _lastAccurateWin11Colors == useAccurateWin11Colors &&
-                _lastEffectsEnabled == effectsEnabled)
+                _lastEffectsEnabled == effectsEnabled &&
+                _lastSoftEdgeEnabled == softEdgeEnabled)
             {
                 SyncToOwner(visible);
                 return;
             }
 
 #if NET10_0_OR_GREATER
-            if (IsWindows11OrGreater && EnsureCompositor())
+            bool canUseComposition = (material == ResolvedBackdropMaterial.None ? SupportsCompositionSoftEdge : IsWindows11OrGreater) && EnsureCompositor();
+            if (canUseComposition)
             {
                 if (_hwnd != IntPtr.Zero && !_usesComposition)
                 {
@@ -164,13 +198,28 @@ namespace RetroBar.Utilities
 
                 if (EnsureCompositionWindow())
                 {
-                    ApplyCompositionBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
-                    RecordAppliedState(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                    if (material != ResolvedBackdropMaterial.None)
+                    {
+                        ApplyCompositionBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                    }
+                    else
+                    {
+                        ClearMaterialBrushes();
+                    }
+
+                    _hasAppliedFadeState = false;
+                    RecordAppliedState(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled, softEdgeEnabled);
                     SyncToOwner(visible);
                     return;
                 }
             }
 #endif
+
+            if (material == ResolvedBackdropMaterial.None)
+            {
+                DestroyBackdropWindow();
+                return;
+            }
 
             // Windows 10 (or Composition unavailable) fallback: legacy Acrylic accent on companion HWND
             if (_hwnd != IntPtr.Zero && _usesComposition)
@@ -182,12 +231,12 @@ namespace RetroBar.Utilities
             {
                 Color effectiveColor = ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out _);
                 ApplyLegacyAcrylic(effectiveColor, tintSetting, effectsEnabled);
-                RecordAppliedState(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                RecordAppliedState(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled, softEdgeEnabled);
                 SyncToOwner(visible);
             }
         }
 
-        private void RecordAppliedState(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled)
+        private void RecordAppliedState(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled, bool softEdgeEnabled)
         {
             _hasAppliedState = true;
             _lastMaterial = material;
@@ -195,10 +244,23 @@ namespace RetroBar.Utilities
             _lastTintSetting = tintSetting;
             _lastAccurateWin11Colors = useAccurateWin11Colors;
             _lastEffectsEnabled = effectsEnabled;
+            _lastSoftEdgeEnabled = softEdgeEnabled;
         }
 
         public void SyncToOwner(bool visible)
         {
+            SyncToOwner(visible, _currentEdge, _currentDpiScale, _currentHasMaximizedWindow);
+        }
+
+        public void SyncToOwner(bool visible, AppBarEdge edge, double dpiScale, bool hasMaximizedWindow)
+        {
+            _currentEdge = edge;
+            if (dpiScale > 0)
+            {
+                _currentDpiScale = dpiScale;
+            }
+            _currentHasMaximizedWindow = hasMaximizedWindow;
+
             if (_disposed || _hwnd == IntPtr.Zero || _ownerTaskbarHwnd == IntPtr.Zero)
             {
                 return;
@@ -218,7 +280,96 @@ namespace RetroBar.Utilities
                 return;
             }
 
-            SetWindowPos(_hwnd, _ownerTaskbarHwnd, rc.Left, rc.Top, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            int fadePx = ComputeFadePixels();
+            bool overhangOnly = _lastMaterial == ResolvedBackdropMaterial.None;
+
+            if (overhangOnly && fadePx <= 0)
+            {
+                SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW);
+                return;
+            }
+
+            int winX = rc.Left;
+            int winY = rc.Top;
+            int winW = width;
+            int winH = height;
+
+            if (fadePx > 0)
+            {
+                if (overhangOnly)
+                {
+                    switch (_currentEdge)
+                    {
+                        case AppBarEdge.Bottom:
+                            winY = rc.Top - fadePx;
+                            winH = fadePx;
+                            break;
+                        case AppBarEdge.Top:
+                            winY = rc.Bottom;
+                            winH = fadePx;
+                            break;
+                        case AppBarEdge.Left:
+                            winX = rc.Right;
+                            winW = fadePx;
+                            break;
+                        case AppBarEdge.Right:
+                            winX = rc.Left - fadePx;
+                            winW = fadePx;
+                            break;
+                    }
+                }
+                else
+                {
+                    switch (_currentEdge)
+                    {
+                        case AppBarEdge.Bottom:
+                            winY = rc.Top - fadePx;
+                            winH = height + fadePx;
+                            break;
+                        case AppBarEdge.Top:
+                            winH = height + fadePx;
+                            break;
+                        case AppBarEdge.Left:
+                            winW = width + fadePx;
+                            break;
+                        case AppBarEdge.Right:
+                            winX = rc.Left - fadePx;
+                            winW = width + fadePx;
+                            break;
+                    }
+                }
+            }
+
+#if NET10_0_OR_GREATER
+            if (_usesComposition)
+            {
+                int totalExtent = (_currentEdge == AppBarEdge.Bottom || _currentEdge == AppBarEdge.Top) ? winH : winW;
+                ApplySoftEdgeVisualState(fadePx, totalExtent, _currentEdge, overhangOnly, _lastThemeColor);
+            }
+#endif
+
+            SetWindowPos(_hwnd, _ownerTaskbarHwnd, winX, winY, winW, winH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+
+        private int ComputeFadePixels()
+        {
+            if (!_usesComposition || !Settings.Instance.SoftEdgeCrossfade)
+            {
+                return 0;
+            }
+
+            if (Settings.Instance.SoftEdgeCrossfadeMaximizedOnly && !_currentHasMaximizedWindow)
+            {
+                return 0;
+            }
+
+            int dipSize = Math.Clamp(Settings.Instance.SoftEdgeCrossfadeSize, 0, 32);
+            if (dipSize <= 0)
+            {
+                return 0;
+            }
+
+            return Math.Clamp((int)Math.Round(dipSize * _currentDpiScale), 1, 128);
         }
 
         public void Hide()
@@ -415,17 +566,15 @@ namespace RetroBar.Utilities
             { }
             _target = null;
 
-            try { _currentBrush?.Dispose(); } catch { }
-            _currentBrush = null;
-
-            try { _currentBackdropBrush?.Dispose(); } catch { }
-            _currentBackdropBrush = null;
+            DisposeFadeBrushes();
+            ClearMaterialBrushes();
 
             try { _fill?.Dispose(); } catch { }
             _fill = null;
 
             try { _root?.Dispose(); } catch { }
             _root = null;
+            _hasAppliedFadeState = false;
 #endif
 
             if (_hwnd != IntPtr.Zero)
@@ -661,10 +810,189 @@ namespace RetroBar.Utilities
             CompositionBrush oldBackdropBrush = _currentBackdropBrush;
             _currentBrush = newBrush;
             _currentBackdropBrush = newBackdropBrush;
+
+            // Temporarily detach from mask brush before disposing old source brush
+            if (_maskBrush != null)
+            {
+                _maskBrush.Source = newBrush;
+            }
             _fill.Brush = newBrush;
 
             try { oldBrush?.Dispose(); } catch { }
             try { oldBackdropBrush?.Dispose(); } catch { }
+        }
+
+        private void ClearMaterialBrushes()
+        {
+            if (_maskBrush != null)
+            {
+                try { _maskBrush.Source = null; } catch { }
+            }
+
+            if (_fill != null && (_fill.Brush == _currentBrush || _fill.Brush == _maskBrush))
+            {
+                try { _fill.Brush = null; } catch { }
+            }
+
+            try { _currentBrush?.Dispose(); } catch { }
+            _currentBrush = null;
+
+            try { _currentBackdropBrush?.Dispose(); } catch { }
+            _currentBackdropBrush = null;
+        }
+
+        private void DisposeFadeBrushes()
+        {
+            if (_fill != null && (_fill.Brush == _maskBrush || _fill.Brush == _fadeGradientBrush))
+            {
+                try { _fill.Brush = _currentBrush; } catch { }
+            }
+
+            if (_maskBrush != null)
+            {
+                try { _maskBrush.Source = null; } catch { }
+                try { _maskBrush.Mask = null; } catch { }
+                try { _maskBrush.Dispose(); } catch { }
+                _maskBrush = null;
+            }
+
+            ClearFadeStops();
+
+            try { _fadeGradientBrush?.Dispose(); } catch { }
+            _fadeGradientBrush = null;
+            _hasAppliedFadeState = false;
+        }
+
+        private void ClearFadeStops()
+        {
+            if (_fadeGradientBrush != null)
+            {
+                try { _fadeGradientBrush.ColorStops.Clear(); } catch { }
+            }
+
+            for (int i = 0; i < _fadeStops.Count; i++)
+            {
+                try { _fadeStops[i].Dispose(); } catch { }
+            }
+            _fadeStops.Clear();
+        }
+
+        private void ApplySoftEdgeVisualState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor)
+        {
+            if (s_compositor == null || _fill == null)
+            {
+                return;
+            }
+
+            if (_hasAppliedFadeState &&
+                _lastAppliedFadePx == fadePx &&
+                _lastAppliedTotalExtent == totalExtent &&
+                _lastAppliedEdge == edge &&
+                _lastAppliedOverhangOnly == overhangOnly &&
+                (!overhangOnly || _lastAppliedOverhangColor == overhangColor))
+            {
+                return;
+            }
+
+            try
+            {
+                if (fadePx <= 0 || totalExtent <= 0)
+                {
+                    if (!overhangOnly)
+                    {
+                        _fill.Brush = _currentBrush;
+                    }
+                    else
+                    {
+                        _fill.Brush = null;
+                    }
+
+                    RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor);
+                    return;
+                }
+
+                float fadeFraction = overhangOnly ? 1.0f : Math.Clamp((float)fadePx / totalExtent, 0.001f, 1.0f);
+
+                _fadeGradientBrush ??= s_compositor.CreateLinearGradientBrush();
+                _fadeGradientBrush.MappingMode = CompositionMappingMode.Relative;
+
+                switch (edge)
+                {
+                    case AppBarEdge.Bottom:
+                        _fadeGradientBrush.StartPoint = new Vector2(0f, 0f);
+                        _fadeGradientBrush.EndPoint = new Vector2(0f, 1f);
+                        break;
+                    case AppBarEdge.Top:
+                        _fadeGradientBrush.StartPoint = new Vector2(0f, 1f);
+                        _fadeGradientBrush.EndPoint = new Vector2(0f, 0f);
+                        break;
+                    case AppBarEdge.Left:
+                        _fadeGradientBrush.StartPoint = new Vector2(1f, 0f);
+                        _fadeGradientBrush.EndPoint = new Vector2(0f, 0f);
+                        break;
+                    case AppBarEdge.Right:
+                        _fadeGradientBrush.StartPoint = new Vector2(0f, 0f);
+                        _fadeGradientBrush.EndPoint = new Vector2(1f, 0f);
+                        break;
+                }
+
+                byte r = overhangOnly ? overhangColor.R : (byte)255;
+                byte g = overhangOnly ? overhangColor.G : (byte)255;
+                byte b = overhangOnly ? overhangColor.B : (byte)255;
+
+                ClearFadeStops();
+
+                // Smoothstep curve (zero slope at both 0 and fadeFraction) prevents Mach-band creases
+                const int rampSteps = 5;
+                for (int i = 0; i <= rampSteps; i++)
+                {
+                    float u = (float)i / rampSteps;
+                    float smooth = u * u * (3f - 2f * u);
+                    byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * 255f), 0, 255);
+                    var stop = s_compositor.CreateColorGradientStop(u * fadeFraction, Windows.UI.Color.FromArgb(alpha, r, g, b));
+                    _fadeStops.Add(stop);
+                    _fadeGradientBrush.ColorStops.Add(stop);
+                }
+
+                if (fadeFraction < 1.0f)
+                {
+                    var endStop = s_compositor.CreateColorGradientStop(1.0f, Windows.UI.Color.FromArgb(255, r, g, b));
+                    _fadeStops.Add(endStop);
+                    _fadeGradientBrush.ColorStops.Add(endStop);
+                }
+
+                if (overhangOnly)
+                {
+                    _fill.Brush = _fadeGradientBrush;
+                }
+                else if (_currentBrush != null)
+                {
+                    _maskBrush ??= s_compositor.CreateMaskBrush();
+                    _maskBrush.Source = _currentBrush;
+                    _maskBrush.Mask = _fadeGradientBrush;
+                    _fill.Brush = _maskBrush;
+                }
+
+                RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor);
+            }
+            catch (Exception ex)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to apply soft edge mask: {ex.Message}");
+                if (!overhangOnly)
+                {
+                    _fill.Brush = _currentBrush;
+                }
+            }
+        }
+
+        private void RecordFadeState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor)
+        {
+            _hasAppliedFadeState = true;
+            _lastAppliedFadePx = fadePx;
+            _lastAppliedTotalExtent = totalExtent;
+            _lastAppliedEdge = edge;
+            _lastAppliedOverhangOnly = overhangOnly;
+            _lastAppliedOverhangColor = overhangColor;
         }
 
         private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled, out CompositionBrush ownedBackdropBrush)

@@ -84,9 +84,10 @@ namespace RetroBar
 
             _maximizedWindowTimer.Tick += MaximizedWindowTimer_Tick;
 
-            // Only themes that opt in via AlternatesAppearanceWhenMaximized need the polling.
-            if (AlternatesAppearanceWhenMaximized())
+            // Only themes/features that depend on maximized state need the polling.
+            if (ShouldTrackMaximizedWindow())
             {
+                HasMaximizedWindow = IsAnyWindowMaximizedOnThisScreen();
                 _maximizedWindowTimer.Start();
             }
 
@@ -176,7 +177,7 @@ namespace RetroBar
                 }
 
                 SetBlur(AllowsBlur());
-                _backdropWindow?.RefreshMaterial(!_isAutoHidden);
+                UpdateBackdropWindow();
                 PeekDuringAutoHide();
                 RecalculateSize();
                 UpdateMaximizedWindowTimer();
@@ -197,22 +198,27 @@ namespace RetroBar
                 }
 
                 SetBlur(AllowsBlur());
-                if (IsBackdropActive)
-                {
-                    _backdropWindow ??= new TaskbarBackdropWindow(Handle, !_isAutoHidden);
-                    _backdropWindow.RefreshMaterial(!_isAutoHidden);
-                }
-                else
-                {
-                    _backdropWindow?.Dispose();
-                    _backdropWindow = null;
-                }
+                UpdateBackdropWindow();
             }
             else if (e.PropertyName == nameof(Settings.BackdropLightThemeTint) ||
                      e.PropertyName == nameof(Settings.BackdropDarkThemeTint) ||
                      e.PropertyName == nameof(Settings.UseAccurateWin11MicaColors))
             {
                 _backdropWindow?.RefreshMaterial(!_isAutoHidden);
+            }
+            else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfade))
+            {
+                UpdateMaximizedWindowTimer();
+                UpdateBackdropWindow();
+            }
+            else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeSize))
+            {
+                SyncBackdropWindow();
+            }
+            else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMaximizedOnly))
+            {
+                UpdateMaximizedWindowTimer();
+                SyncBackdropWindow();
             }
             else if (e.PropertyName == nameof(Settings.ShowQuickLaunch))
             {
@@ -230,6 +236,7 @@ namespace RetroBar
                 PeekDuringAutoHide();
                 AppBarEdge = Settings.Instance.Edge;
                 UpdatePosition();
+                SyncBackdropWindow();
             }
             else if (e.PropertyName == nameof(Settings.Language))
             {
@@ -319,8 +326,9 @@ namespace RetroBar
 
         private void UpdateMaximizedWindowTimer()
         {
-            if (AlternatesAppearanceWhenMaximized())
+            if (ShouldTrackMaximizedWindow())
             {
+                HasMaximizedWindow = IsAnyWindowMaximizedOnThisScreen();
                 _maximizedWindowTimer?.Start();
             }
             else
@@ -330,10 +338,41 @@ namespace RetroBar
             }
         }
 
+        private bool ShouldTrackMaximizedWindow()
+        {
+            return AlternatesAppearanceWhenMaximized() ||
+                   (Settings.Instance.SoftEdgeCrossfade && Settings.Instance.SoftEdgeCrossfadeMaximizedOnly);
+        }
+
         private bool AlternatesAppearanceWhenMaximized()
         {
             return Settings.Instance.AllowAlternateMaximizedAppearance &&
                    Application.Current.TryFindResource("AlternatesAppearanceWhenMaximized") is bool b && b;
+        }
+
+        private void UpdateBackdropWindow()
+        {
+            if (Handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (TaskbarBackdropWindow.IsCompanionWindowNeeded())
+            {
+                _backdropWindow ??= new TaskbarBackdropWindow(Handle, !_isAutoHidden, AppBarEdge, DpiScale, HasMaximizedWindow);
+                _backdropWindow.RefreshMaterial(!_isAutoHidden);
+                SyncBackdropWindow();
+            }
+            else
+            {
+                _backdropWindow?.Dispose();
+                _backdropWindow = null;
+            }
+        }
+
+        private void SyncBackdropWindow()
+        {
+            _backdropWindow?.SyncToOwner(!_isAutoHidden, AppBarEdge, DpiScale, HasMaximizedWindow);
         }
 
         public bool ShowsTask(ApplicationWindow window)
@@ -362,11 +401,24 @@ namespace RetroBar
             return hMonitor == Screen.HMonitor;
         }
 
+        private bool IsWindowOnThisScreen(ApplicationWindow window)
+        {
+            IntPtr hMonitor = window.HMonitor;
+            if (Screen.Primary && !windowManager.IsValidHMonitor(hMonitor))
+            {
+                return true;
+            }
+
+            return hMonitor == Screen.HMonitor;
+        }
+
         private bool IsAnyWindowMaximizedOnThisScreen()
         {
             foreach (ApplicationWindow window in _shellManager.Tasks.GroupedWindows)
             {
-                if (window.ShowStyle == NativeMethods.WindowShowStyle.ShowMaximized && ShowsTask(window))
+                if (window.ShowStyle == NativeMethods.WindowShowStyle.ShowMaximized &&
+                    window.ShowInTaskbar &&
+                    IsWindowOnThisScreen(window))
                 {
                     return true;
                 }
@@ -377,7 +429,12 @@ namespace RetroBar
 
         private void MaximizedWindowTimer_Tick(object sender, EventArgs e)
         {
-            HasMaximizedWindow = IsAnyWindowMaximizedOnThisScreen();
+            bool isMaximized = IsAnyWindowMaximizedOnThisScreen();
+            if (HasMaximizedWindow != isMaximized)
+            {
+                HasMaximizedWindow = isMaximized;
+                SyncBackdropWindow();
+            }
         }
 
         #region AppBarWindow overrides
@@ -388,11 +445,7 @@ namespace RetroBar
             SetLayoutRounding();
             SetBlur(AllowsBlur());
             UpdateTrayPosition();
-
-            if (IsBackdropActive)
-            {
-                _backdropWindow = new TaskbarBackdropWindow(Handle, !_isAutoHidden);
-            }
+            UpdateBackdropWindow();
         }
             
         protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -401,7 +454,7 @@ namespace RetroBar
 
             if (msg == (int)NativeMethods.WM.WINDOWPOSCHANGED)
             {
-                _backdropWindow?.SyncToOwner(!_isAutoHidden);
+                SyncBackdropWindow();
             }
 
             if ((msg == (int)NativeMethods.WM.SYSCOLORCHANGE || 
@@ -423,7 +476,7 @@ namespace RetroBar
                 _dictionaryManager.RefreshThemeIfChanged();
             }
 
-            if (msg == (int)NativeMethods.WM.SETTINGCHANGE && IsBackdropActive)
+            if (msg == (int)NativeMethods.WM.SETTINGCHANGE && TaskbarBackdropWindow.IsCompanionWindowNeeded())
             {
                 _backdropWindow?.RefreshMaterial(!_isAutoHidden);
             }
@@ -496,7 +549,7 @@ namespace RetroBar
             {
                 _isAutoHidden = false;
                 StartButton?.UpdateFloatingStartVisible(true);
-                _backdropWindow?.SyncToOwner(true);
+                SyncBackdropWindow();
             }
             else if (AllowAutoHide)
             {
@@ -550,14 +603,14 @@ namespace RetroBar
         {
             UpdateTrayPosition();
             StartButton?.UpdateFloatingStartCoordinates();
-            _backdropWindow?.SyncToOwner(!_isAutoHidden);
+            SyncBackdropWindow();
         }
 
         private void Taskbar_OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
             UpdateTrayPosition();
             StartButton?.UpdateFloatingStartCoordinates();
-            _backdropWindow?.SyncToOwner(!_isAutoHidden);
+            SyncBackdropWindow();
         }
 
         private void Taskbar_Deactivated(object sender, EventArgs e)

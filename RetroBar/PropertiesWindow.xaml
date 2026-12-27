@@ -733,6 +733,31 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=UseAccurateWin11MicaColors, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource use_accurate_w11_mica_colors}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbSoftEdgeCrossfade"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfade, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource soft_edge_crossfade}" />
+                            </CheckBox>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldSoftEdgeCrossfadeSize}">
+                                    <AccessText Text="{DynamicResource soft_edge_crossfade_size_text}" />
+                                </Label>
+                                <Slider x:Name="sldSoftEdgeCrossfadeSize"
+                                        Orientation="Horizontal"
+                                        IsSnapToTickEnabled="True"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeSize, UpdateSourceTrigger=PropertyChanged}"
+                                        Minimum="2"
+                                        Maximum="32"
+                                        TickFrequency="2"
+                                        TickPlacement="BottomRight"
+                                        HorizontalAlignment="Right"
+                                        Margin="0,4,0,3"
+                                        Width="193" />
+                            </DockPanel>
+                            <CheckBox x:Name="cbSoftEdgeCrossfadeMaximizedOnly"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeMaximizedOnly, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource soft_edge_crossfade_maximized_only}" />
+                            </CheckBox>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>
