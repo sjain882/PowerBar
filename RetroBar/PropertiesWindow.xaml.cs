@@ -246,6 +246,7 @@ namespace RetroBar
             sldSoftEdgeCrossfadeSize.LargeChange = subPixelMode ? 1.0 : 2.0;
             sldSoftEdgeCrossfadeSize.AutoToolTipPrecision = subPixelMode ? 1 : 0;
             cbSoftEdgeCrossfadeMaximizedOnly.IsEnabled = softEdgeEnabled;
+            cbSoftEdgeCrossfadeHighlights.IsEnabled = softEdgeEnabled;
         }
 
         private void LoadThemes()

@@ -130,6 +130,7 @@ namespace RetroBar.Controls
             if (e.PropertyName == "State")
             {
                 ScrollIntoView();
+                Host?.Host?.ScheduleBackdropHighlightsUpdate();
             }
         }
 

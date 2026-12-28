@@ -27,6 +27,30 @@ namespace RetroBar.Utilities
         MicaAlt
     }
 
+    internal readonly struct BackdropHighlightSlice : IEquatable<BackdropHighlightSlice>
+    {
+        public float StartPx { get; }
+        public float LengthPx { get; }
+        public Color Color { get; }
+
+        public BackdropHighlightSlice(float startPx, float lengthPx, Color color)
+        {
+            StartPx = startPx;
+            LengthPx = lengthPx;
+            Color = color;
+        }
+
+        public bool Equals(BackdropHighlightSlice other)
+        {
+            return Math.Abs(StartPx - other.StartPx) < 0.25f &&
+                   Math.Abs(LengthPx - other.LengthPx) < 0.25f &&
+                   Color == other.Color;
+        }
+
+        public override bool Equals(object obj) => obj is BackdropHighlightSlice other && Equals(other);
+        public override int GetHashCode() => HashCode.Combine((int)MathF.Round(StartPx), (int)MathF.Round(LengthPx), Color);
+    }
+
     internal sealed class TaskbarBackdropWindow : IDisposable
     {
         private const string WindowClassName = "PowerBarBackdropWindow";
@@ -94,6 +118,7 @@ namespace RetroBar.Utilities
         private Windows.UI.Composition.ContainerVisual _root;
         private SpriteVisual _blurOverhang;
         private SpriteVisual _fill;
+        private Windows.UI.Composition.ContainerVisual _highlightsContainer;
         private CompositionBrush _currentBrush;
         private CompositionBrush _currentBackdropBrush;
         private CompositionMaskBrush _maskBrush;
@@ -104,7 +129,42 @@ namespace RetroBar.Utilities
         private CompositionBrush _blurHostBackdropBrush;
         private CompositionLinearGradientBrush _blurGradientBrush;
         private readonly List<CompositionColorGradientStop> _blurStops = new();
+        private CompositionLinearGradientBrush _highlightFadeGradientBrush;
+        private readonly List<CompositionColorGradientStop> _highlightFadeStops = new();
+        private readonly List<HighlightVisualSlot> _highlightSlots = new();
+        private readonly List<BackdropHighlightSlice> _cachedHighlightSlices = new();
+        private bool _highlightsDirty;
         private float _lastBlurSigma = -1f;
+
+        private const int MaxHighlightSlices = 24;
+
+        private sealed class HighlightVisualSlot : IDisposable
+        {
+            public SpriteVisual Visual { get; }
+            public CompositionColorBrush ColorBrush { get; }
+            public CompositionMaskBrush MaskBrush { get; }
+
+            public HighlightVisualSlot(Compositor compositor)
+            {
+                ColorBrush = compositor.CreateColorBrush();
+                MaskBrush = compositor.CreateMaskBrush();
+                MaskBrush.Source = ColorBrush;
+                Visual = compositor.CreateSpriteVisual();
+                Visual.Brush = MaskBrush;
+                Visual.IsVisible = false;
+            }
+
+            public void Dispose()
+            {
+                try { Visual.IsVisible = false; } catch { }
+                try { Visual.Brush = null; } catch { }
+                try { MaskBrush.Source = null; } catch { }
+                try { MaskBrush.Mask = null; } catch { }
+                try { MaskBrush.Dispose(); } catch { }
+                try { ColorBrush.Dispose(); } catch { }
+                try { Visual.Dispose(); } catch { }
+            }
+        }
 
         private bool _hasAppliedFadeState;
         private int _lastAppliedOverhangPx = -1;
@@ -115,6 +175,7 @@ namespace RetroBar.Utilities
         private bool _lastAppliedOverhangOnly;
         private Color _lastAppliedOverhangColor;
         private bool _lastAppliedEffectsEnabled;
+        private bool _lastAppliedHighlightsEnabled;
 #endif
 
         public bool IsActive => !_disposed && _hwnd != IntPtr.Zero && IsCompanionWindowNeeded();
@@ -311,9 +372,16 @@ namespace RetroBar.Utilities
             if (overhangOnly && overhangPx <= 0)
             {
 #if NET10_0_OR_GREATER
-                if (_usesComposition && _blurOverhang != null)
+                if (_usesComposition)
                 {
-                    try { _blurOverhang.IsVisible = false; } catch { }
+                    if (_blurOverhang != null)
+                    {
+                        try { _blurOverhang.IsVisible = false; } catch { }
+                    }
+                    if (_highlightsContainer != null)
+                    {
+                        try { _highlightsContainer.IsVisible = false; } catch { }
+                    }
                     _hasAppliedFadeState = false;
                 }
 #endif
@@ -417,6 +485,46 @@ namespace RetroBar.Utilities
                 overhangPx = Math.Clamp((int)Math.Round(dipSize * _currentDpiScale), 1, 128);
                 exactFadePx = overhangPx;
             }
+        }
+
+        public void UpdateEdgeHighlights(IReadOnlyList<BackdropHighlightSlice> slices)
+        {
+#if NET10_0_OR_GREATER
+            if (_disposed || !_usesComposition || _hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            bool enabled = Settings.Instance.SoftEdgeCrossfade && Settings.Instance.SoftEdgeCrossfadeHighlights;
+            int count = (enabled && slices != null) ? Math.Min(slices.Count, MaxHighlightSlices) : 0;
+
+            bool same = count == _cachedHighlightSlices.Count;
+            if (same)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (!_cachedHighlightSlices[i].Equals(slices[i]))
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+
+            if (same && !_highlightsDirty)
+            {
+                return;
+            }
+
+            _cachedHighlightSlices.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                _cachedHighlightSlices.Add(slices[i]);
+            }
+
+            _highlightsDirty = false;
+            ApplyHighlightVisuals();
+#endif
         }
 
         public void Hide()
@@ -615,6 +723,9 @@ namespace RetroBar.Utilities
 
             DisposeFadeBrushes();
             ClearMaterialBrushes();
+
+            try { _highlightsContainer?.Dispose(); } catch { }
+            _highlightsContainer = null;
 
             try { _blurOverhang?.Dispose(); } catch { }
             _blurOverhang = null;
@@ -826,6 +937,10 @@ namespace RetroBar.Utilities
                 _fill.RelativeSizeAdjustment = new System.Numerics.Vector2(1.0f, 1.0f);
                 _root.Children.InsertAtTop(_fill);
 
+                _highlightsContainer = s_compositor.CreateContainerVisual();
+                _highlightsContainer.IsVisible = false;
+                _root.Children.InsertAtTop(_highlightsContainer);
+
                 _target.Root = _root;
                 _usesComposition = true;
                 return true;
@@ -912,6 +1027,8 @@ namespace RetroBar.Utilities
 
         private void DisposeFadeBrushes()
         {
+            DisposeHighlightVisuals();
+
             if (_blurOverhang != null)
             {
                 try { _blurOverhang.IsVisible = false; } catch { }
@@ -957,6 +1074,175 @@ namespace RetroBar.Utilities
             try { _fadeGradientBrush?.Dispose(); } catch { }
             _fadeGradientBrush = null;
             _hasAppliedFadeState = false;
+        }
+
+        private void DisposeHighlightVisuals()
+        {
+            if (_highlightsContainer != null)
+            {
+                try { _highlightsContainer.IsVisible = false; } catch { }
+                try { _highlightsContainer.Children.RemoveAll(); } catch { }
+            }
+
+            for (int i = 0; i < _highlightSlots.Count; i++)
+            {
+                _highlightSlots[i].Dispose();
+            }
+            _highlightSlots.Clear();
+
+            ClearStops(_highlightFadeGradientBrush, _highlightFadeStops);
+            try { _highlightFadeGradientBrush?.Dispose(); } catch { }
+            _highlightFadeGradientBrush = null;
+            _highlightsDirty = true;
+        }
+
+        private void UpdateHighlightFadeGeometry(int overhangPx, float exactFadePx, float overhangFraction, AppBarEdge edge, bool overhangOnly)
+        {
+            if (_highlightsContainer == null || s_compositor == null)
+            {
+                return;
+            }
+
+            if (overhangPx <= 0 || exactFadePx <= 0f || !Settings.Instance.SoftEdgeCrossfadeHighlights)
+            {
+                try { _highlightsContainer.IsVisible = false; } catch { }
+                return;
+            }
+
+            try
+            {
+                if (overhangOnly)
+                {
+                    _highlightsContainer.RelativeOffsetAdjustment = Vector3.Zero;
+                    _highlightsContainer.RelativeSizeAdjustment = Vector2.One;
+                }
+                else
+                {
+                    switch (edge)
+                    {
+                        case AppBarEdge.Bottom:
+                            _highlightsContainer.RelativeOffsetAdjustment = Vector3.Zero;
+                            _highlightsContainer.RelativeSizeAdjustment = new Vector2(1f, overhangFraction);
+                            break;
+                        case AppBarEdge.Top:
+                            _highlightsContainer.RelativeOffsetAdjustment = new Vector3(0f, 1f - overhangFraction, 0f);
+                            _highlightsContainer.RelativeSizeAdjustment = new Vector2(1f, overhangFraction);
+                            break;
+                        case AppBarEdge.Left:
+                            _highlightsContainer.RelativeOffsetAdjustment = new Vector3(1f - overhangFraction, 0f, 0f);
+                            _highlightsContainer.RelativeSizeAdjustment = new Vector2(overhangFraction, 1f);
+                            break;
+                        case AppBarEdge.Right:
+                            _highlightsContainer.RelativeOffsetAdjustment = Vector3.Zero;
+                            _highlightsContainer.RelativeSizeAdjustment = new Vector2(overhangFraction, 1f);
+                            break;
+                    }
+                }
+
+                _highlightFadeGradientBrush ??= s_compositor.CreateLinearGradientBrush();
+                SetEdgeGradientDirection(_highlightFadeGradientBrush, edge);
+                ClearStops(_highlightFadeGradientBrush, _highlightFadeStops);
+
+                float localPad = Math.Clamp((overhangPx - exactFadePx) / overhangPx, 0f, 0.99f);
+                float localSpan = 1.0f - localPad;
+
+                if (localPad > 0.0001f)
+                {
+                    var padStop = s_compositor.CreateColorGradientStop(0.0f, Windows.UI.Color.FromArgb(0, 255, 255, 255));
+                    _highlightFadeStops.Add(padStop);
+                    _highlightFadeGradientBrush.ColorStops.Add(padStop);
+                }
+
+                const int rampSteps = 6;
+                for (int i = 0; i <= rampSteps; i++)
+                {
+                    float u = (float)i / rampSteps;
+                    float shaped = MathF.Pow(u, 0.75f);
+                    float smooth = shaped * shaped * (3f - 2f * shaped);
+                    byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * 255f), 0, 255);
+                    float offset = Math.Clamp(localPad + u * localSpan, 0f, 1f);
+                    var stop = s_compositor.CreateColorGradientStop(offset, Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
+                    _highlightFadeStops.Add(stop);
+                    _highlightFadeGradientBrush.ColorStops.Add(stop);
+                }
+
+                _highlightsDirty = true;
+                ApplyHighlightVisuals();
+            }
+            catch (Exception ex)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to update highlight fade geometry: {ex.Message}");
+                try { _highlightsContainer.IsVisible = false; } catch { }
+            }
+        }
+
+        private void ApplyHighlightVisuals()
+        {
+            if (_highlightsContainer == null || s_compositor == null)
+            {
+                return;
+            }
+
+            bool shouldShow =
+                _hasAppliedFadeState &&
+                _lastAppliedOverhangPx > 0 &&
+                _lastAppliedExactFadePx > 0f &&
+                Settings.Instance.SoftEdgeCrossfade &&
+                Settings.Instance.SoftEdgeCrossfadeHighlights &&
+                _highlightFadeGradientBrush != null &&
+                _cachedHighlightSlices.Count > 0;
+
+            if (!shouldShow)
+            {
+                try { _highlightsContainer.IsVisible = false; } catch { }
+                return;
+            }
+
+            try
+            {
+                bool horizontal = _lastAppliedEdge == AppBarEdge.Bottom || _lastAppliedEdge == AppBarEdge.Top;
+                float depth = _lastAppliedOverhangPx;
+
+                while (_highlightSlots.Count < _cachedHighlightSlices.Count)
+                {
+                    var slot = new HighlightVisualSlot(s_compositor);
+                    _highlightSlots.Add(slot);
+                    _highlightsContainer.Children.InsertAtTop(slot.Visual);
+                }
+
+                for (int i = 0; i < _highlightSlots.Count; i++)
+                {
+                    var slot = _highlightSlots[i];
+                    if (i < _cachedHighlightSlices.Count)
+                    {
+                        var slice = _cachedHighlightSlices[i];
+                        slot.ColorBrush.Color = Windows.UI.Color.FromArgb(slice.Color.A, slice.Color.R, slice.Color.G, slice.Color.B);
+                        slot.MaskBrush.Mask = _highlightFadeGradientBrush;
+                        if (horizontal)
+                        {
+                            slot.Visual.Offset = new Vector3(slice.StartPx, 0f, 0f);
+                            slot.Visual.Size = new Vector2(slice.LengthPx, depth);
+                        }
+                        else
+                        {
+                            slot.Visual.Offset = new Vector3(0f, slice.StartPx, 0f);
+                            slot.Visual.Size = new Vector2(depth, slice.LengthPx);
+                        }
+                        slot.Visual.IsVisible = true;
+                    }
+                    else
+                    {
+                        slot.Visual.IsVisible = false;
+                    }
+                }
+
+                _highlightsContainer.IsVisible = true;
+            }
+            catch (Exception ex)
+            {
+                ShellLogger.Warning($"TaskbarBackdropWindow: Failed to apply highlight visuals: {ex.Message}");
+                try { _highlightsContainer.IsVisible = false; } catch { }
+            }
         }
 
         private void ClearBlurEffectBrush()
@@ -1166,6 +1452,8 @@ namespace RetroBar.Utilities
                 return;
             }
 
+            bool highlightsEnabled = Settings.Instance.SoftEdgeCrossfadeHighlights;
+
             if (_hasAppliedFadeState &&
                 _lastAppliedOverhangPx == overhangPx &&
                 Math.Abs(_lastAppliedExactFadePx - exactFadePx) < 0.001f &&
@@ -1174,6 +1462,7 @@ namespace RetroBar.Utilities
                 _lastAppliedEdge == edge &&
                 _lastAppliedOverhangOnly == overhangOnly &&
                 _lastAppliedEffectsEnabled == effectsEnabled &&
+                _lastAppliedHighlightsEnabled == highlightsEnabled &&
                 (!overhangOnly || _lastAppliedOverhangColor == overhangColor))
             {
                 return;
@@ -1186,6 +1475,10 @@ namespace RetroBar.Utilities
                     if (_blurOverhang != null)
                     {
                         _blurOverhang.IsVisible = false;
+                    }
+                    if (_highlightsContainer != null)
+                    {
+                        _highlightsContainer.IsVisible = false;
                     }
 
                     if (!overhangOnly)
@@ -1265,6 +1558,7 @@ namespace RetroBar.Utilities
                 }
 
                 RecordFadeState(overhangPx, exactFadePx, mode, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
+                UpdateHighlightFadeGeometry(overhangPx, exactFadePx, overhangFraction, edge, overhangOnly);
             }
             catch (Exception ex)
             {
@@ -1272,6 +1566,10 @@ namespace RetroBar.Utilities
                 if (_blurOverhang != null)
                 {
                     try { _blurOverhang.IsVisible = false; } catch { }
+                }
+                if (_highlightsContainer != null)
+                {
+                    try { _highlightsContainer.IsVisible = false; } catch { }
                 }
                 if (!overhangOnly)
                 {
@@ -1291,6 +1589,7 @@ namespace RetroBar.Utilities
             _lastAppliedOverhangOnly = overhangOnly;
             _lastAppliedOverhangColor = overhangColor;
             _lastAppliedEffectsEnabled = effectsEnabled;
+            _lastAppliedHighlightsEnabled = Settings.Instance.SoftEdgeCrossfadeHighlights;
         }
 
         private static CompositionBrush CreateMaterialBrush(ResolvedBackdropMaterial material, Color themeColor, int tintSetting, bool useAccurateWin11Colors, bool effectsEnabled, out CompositionBrush ownedBackdropBrush)

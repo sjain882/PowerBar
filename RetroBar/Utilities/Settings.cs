@@ -623,6 +623,13 @@ namespace RetroBar.Utilities
             get => _softEdgeCrossfadeMaximizedOnly;
             set => Set(ref _softEdgeCrossfadeMaximizedOnly, value);
         }
+
+        private bool _softEdgeCrossfadeHighlights = true;
+        public bool SoftEdgeCrossfadeHighlights
+        {
+            get => _softEdgeCrossfadeHighlights;
+            set => Set(ref _softEdgeCrossfadeHighlights, value);
+        }
         #endregion
         
         #region Old Properties

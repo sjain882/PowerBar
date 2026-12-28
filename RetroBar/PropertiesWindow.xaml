@@ -771,6 +771,10 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeMaximizedOnly, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource soft_edge_crossfade_maximized_only}" />
                             </CheckBox>
+                            <CheckBox x:Name="cbSoftEdgeCrossfadeHighlights"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeHighlights, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource soft_edge_crossfade_highlights}" />
+                            </CheckBox>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>

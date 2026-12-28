@@ -7,11 +7,14 @@ using ManagedShell.WindowsTasks;
 using ManagedShell.WindowsTray;
 using RetroBar.Utilities;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Application = System.Windows.Application;
 
@@ -41,6 +44,9 @@ namespace RetroBar
 
         private TaskbarBackdropWindow _backdropWindow;
         private bool _isAutoHidden;
+        private bool _highlightUpdatePending;
+        private readonly List<BackdropHighlightSlice> _highlightSlices = new();
+        private readonly Stack<DependencyObject> _highlightWalkStack = new();
 
         private double _unlockedMargin;
         public double DesiredRowHeight { get; private set; }
@@ -121,10 +127,18 @@ namespace RetroBar
 
             _startMenuMonitor.StartMenuVisibilityChanged += StartMenuMonitor_StartMenuVisibilityChanged;
             _shellManager.TasksService.WindowActivated += TasksService_WindowActivated;
+
+            LayoutUpdated += Taskbar_HighlightLayoutUpdated;
+            PreviewMouseMove += Taskbar_HighlightPointerEvent;
+            MouseLeave += Taskbar_HighlightPointerEvent;
+            PreviewMouseDown += Taskbar_HighlightPointerEvent;
+            PreviewMouseUp += Taskbar_HighlightPointerEvent;
         }
 
         private void TasksService_WindowActivated(object sender, ManagedShell.WindowsTasks.WindowEventArgs e)
         {
+            ScheduleBackdropHighlightsUpdate();
+
             // If full-screen is suppressed, and a full-screen window is activated, it's time to un-suppress.
 
             if (!_fullScreenSuppressed)
@@ -212,9 +226,11 @@ namespace RetroBar
                 UpdateBackdropWindow();
             }
             else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeSize) ||
-                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode))
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode) ||
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeHighlights))
             {
                 SyncBackdropWindow();
+                ScheduleBackdropHighlightsUpdate();
             }
             else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMaximizedOnly))
             {
@@ -380,6 +396,201 @@ namespace RetroBar
         private void SyncBackdropWindow()
         {
             _backdropWindow?.SyncToOwner(!_isAutoHidden, AppBarEdge, DpiScale, HasMaximizedWindow);
+            ScheduleBackdropHighlightsUpdate();
+        }
+
+        private void Taskbar_HighlightLayoutUpdated(object sender, EventArgs e)
+        {
+            ScheduleBackdropHighlightsUpdate();
+        }
+
+        private void Taskbar_HighlightPointerEvent(object sender, MouseEventArgs e)
+        {
+            ScheduleBackdropHighlightsUpdate();
+        }
+
+        internal void ScheduleBackdropHighlightsUpdate()
+        {
+            if (_backdropWindow == null || _isAutoHidden)
+            {
+                return;
+            }
+
+            if (!Settings.Instance.SoftEdgeCrossfade ||
+                !Settings.Instance.SoftEdgeCrossfadeHighlights ||
+                !TaskbarBackdropWindow.SupportsCompositionSoftEdge)
+            {
+                _highlightSlices.Clear();
+                _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
+                return;
+            }
+
+            if (_highlightUpdatePending)
+            {
+                return;
+            }
+
+            _highlightUpdatePending = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateBackdropHighlightsNow));
+        }
+
+        private void UpdateBackdropHighlightsNow()
+        {
+            _highlightUpdatePending = false;
+
+            if (_backdropWindow == null || _isAutoHidden)
+            {
+                return;
+            }
+
+            _highlightSlices.Clear();
+
+            if (!Settings.Instance.SoftEdgeCrossfade ||
+                !Settings.Instance.SoftEdgeCrossfadeHighlights ||
+                (Settings.Instance.SoftEdgeCrossfadeMaximizedOnly && !HasMaximizedWindow) ||
+                TaskbarContentControl == null ||
+                ActualWidth <= 0 ||
+                ActualHeight <= 0)
+            {
+                _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
+                return;
+            }
+
+            bool backdropActive = IsBackdropActive;
+            Color themeFace = (Application.Current?.TryFindResource("ButtonFace") as SolidColorBrush)?.Color
+                ?? Color.FromRgb(0x20, 0x20, 0x20);
+            double dpi = double.IsFinite(DpiScale) && DpiScale > 0 ? DpiScale : 1.0;
+            bool horizontal = AppBarEdge == AppBarEdge.Bottom || AppBarEdge == AppBarEdge.Top;
+            double taskbarExtent = horizontal ? ActualWidth : ActualHeight;
+
+            _highlightWalkStack.Clear();
+            _highlightWalkStack.Push(TaskbarContentControl);
+
+            while (_highlightWalkStack.Count > 0)
+            {
+                DependencyObject current = _highlightWalkStack.Pop();
+                if (current is UIElement uie && uie.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
+
+                if (current is ButtonBase button)
+                {
+                    if (button.ActualWidth > 0 && button.ActualHeight > 0 &&
+                        TryFindHighlightBorder(button, backdropActive, themeFace, out Border highlightBorder, out Color highlightColor))
+                    {
+                        TryAddHighlightSlice(highlightBorder, highlightColor, dpi, horizontal, taskbarExtent);
+                    }
+                    continue;
+                }
+
+                int childCount = VisualTreeHelper.GetChildrenCount(current);
+                for (int i = 0; i < childCount; i++)
+                {
+                    _highlightWalkStack.Push(VisualTreeHelper.GetChild(current, i));
+                }
+            }
+
+            _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
+        }
+
+        private static bool TryFindHighlightBorder(ButtonBase button, bool backdropActive, Color themeFace, out Border foundBorder, out Color foundColor)
+        {
+            foundBorder = null;
+            foundColor = default;
+
+            // Breadth-limited DFS into button template, stopping at ContentPresenter so nested icon/content borders are skipped.
+            var stack = new Stack<DependencyObject>();
+            int rootChildren = VisualTreeHelper.GetChildrenCount(button);
+            for (int i = 0; i < rootChildren; i++)
+            {
+                stack.Push(VisualTreeHelper.GetChild(button, i));
+            }
+
+            while (stack.Count > 0)
+            {
+                DependencyObject node = stack.Pop();
+                if (node is ContentPresenter)
+                {
+                    continue;
+                }
+
+                if (node is Border border && border.Visibility == Visibility.Visible && border.ActualWidth > 0 && border.ActualHeight > 0)
+                {
+                    if (border.Background is SolidColorBrush scb && scb.Color.A > 0)
+                    {
+                        bool isBaseColor = !backdropActive && scb.Color == themeFace;
+                        if (!isBaseColor)
+                        {
+                            foundBorder = border;
+                            foundColor = scb.Color;
+                        }
+                    }
+                }
+
+                int count = VisualTreeHelper.GetChildrenCount(node);
+                for (int i = 0; i < count; i++)
+                {
+                    stack.Push(VisualTreeHelper.GetChild(node, i));
+                }
+            }
+
+            return foundBorder != null;
+        }
+
+        private void TryAddHighlightSlice(Border border, Color color, double dpi, bool horizontal, double taskbarExtent)
+        {
+            try
+            {
+                GeneralTransform toTaskbar = border.TransformToAncestor(this);
+                Rect bounds = toTaskbar.TransformBounds(new Rect(0, 0, border.ActualWidth, border.ActualHeight));
+
+                // Clip against any ancestor ScrollContentPresenter (e.g. TaskList overflow scroll viewer)
+                DependencyObject ancestor = VisualTreeHelper.GetParent(border);
+                while (ancestor != null && ancestor != this)
+                {
+                    if (ancestor is ScrollContentPresenter scp && scp.ActualWidth > 0 && scp.ActualHeight > 0)
+                    {
+                        Rect clip = scp.TransformToAncestor(this).TransformBounds(new Rect(0, 0, scp.ActualWidth, scp.ActualHeight));
+                        bounds.Intersect(clip);
+                        if (bounds.IsEmpty)
+                        {
+                            return;
+                        }
+                    }
+                    ancestor = VisualTreeHelper.GetParent(ancestor);
+                }
+
+                const double edgeToleranceDip = 2.5;
+                bool touchesInnerEdge = AppBarEdge switch
+                {
+                    AppBarEdge.Bottom => bounds.Top <= edgeToleranceDip,
+                    AppBarEdge.Top => bounds.Bottom >= ActualHeight - edgeToleranceDip,
+                    AppBarEdge.Left => bounds.Right >= ActualWidth - edgeToleranceDip,
+                    AppBarEdge.Right => bounds.Left <= edgeToleranceDip,
+                    _ => false,
+                };
+
+                if (!touchesInnerEdge)
+                {
+                    return;
+                }
+
+                double startDip = Math.Clamp(horizontal ? bounds.Left : bounds.Top, 0.0, taskbarExtent);
+                double endDip = Math.Clamp(horizontal ? bounds.Right : bounds.Bottom, 0.0, taskbarExtent);
+                double lengthDip = endDip - startDip;
+                if (lengthDip < 1.0)
+                {
+                    return;
+                }
+
+                _highlightSlices.Add(new BackdropHighlightSlice(
+                    (float)(startDip * dpi),
+                    (float)(lengthDip * dpi),
+                    color));
+            }
+            catch
+            { }
         }
 
         public bool ShowsTask(ApplicationWindow window)
@@ -505,6 +716,12 @@ namespace RetroBar
 
             if (AllowClose)
             {
+                LayoutUpdated -= Taskbar_HighlightLayoutUpdated;
+                PreviewMouseMove -= Taskbar_HighlightPointerEvent;
+                MouseLeave -= Taskbar_HighlightPointerEvent;
+                PreviewMouseDown -= Taskbar_HighlightPointerEvent;
+                PreviewMouseUp -= Taskbar_HighlightPointerEvent;
+
                 QuickLaunchToolbar.Visibility = Visibility.Collapsed;
 
                 Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
