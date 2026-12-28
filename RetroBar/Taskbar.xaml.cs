@@ -177,10 +177,10 @@ namespace RetroBar
                 }
 
                 SetBlur(AllowsBlur());
+                UpdateMaximizedWindowTimer();
                 UpdateBackdropWindow();
                 PeekDuringAutoHide();
                 RecalculateSize();
-                UpdateMaximizedWindowTimer();
             }
             else if (e.PropertyName == nameof(Settings.BackdropMaterial))
             {
@@ -359,9 +359,15 @@ namespace RetroBar
 
             if (TaskbarBackdropWindow.IsCompanionWindowNeeded())
             {
-                _backdropWindow ??= new TaskbarBackdropWindow(Handle, !_isAutoHidden, AppBarEdge, DpiScale, HasMaximizedWindow);
-                _backdropWindow.RefreshMaterial(!_isAutoHidden);
-                SyncBackdropWindow();
+                if (_backdropWindow == null)
+                {
+                    _backdropWindow = new TaskbarBackdropWindow(Handle, !_isAutoHidden, AppBarEdge, DpiScale, HasMaximizedWindow);
+                }
+                else
+                {
+                    _backdropWindow.RefreshMaterial(!_isAutoHidden);
+                    SyncBackdropWindow();
+                }
             }
             else
             {
@@ -596,6 +602,7 @@ namespace RetroBar
             if (e.PropertyName == nameof(DpiScale))
             {
                 OnPropertyChanged(nameof(IsScaled));
+                SyncBackdropWindow();
             }
         }
 

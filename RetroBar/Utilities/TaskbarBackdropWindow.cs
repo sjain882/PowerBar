@@ -121,7 +121,7 @@ namespace RetroBar.Utilities
         public static bool IsWindows11_22H2OrGreater => Environment.OSVersion.Version.Build >= 22621;
         public static bool SupportsCompositionSoftEdge =>
 #if NET10_0_OR_GREATER
-            Environment.OSVersion.Version.Build >= 17763;
+            IsWindows11OrGreater;
 #else
             false;
 #endif
@@ -155,7 +155,7 @@ namespace RetroBar.Utilities
         {
             _ownerTaskbarHwnd = ownerTaskbarHwnd;
             _currentEdge = edge;
-            _currentDpiScale = dpiScale > 0 ? dpiScale : 1.0;
+            _currentDpiScale = double.IsFinite(dpiScale) && dpiScale > 0 ? dpiScale : 1.0;
             _currentHasMaximizedWindow = hasMaximizedWindow;
             RefreshMaterial(visible);
         }
@@ -182,37 +182,52 @@ namespace RetroBar.Utilities
             bool useAccurateWin11Colors = Settings.Instance.UseAccurateWin11MicaColors;
             bool effectsEnabled = AreSystemTransparencyEffectsEnabled();
 
-            if (_hasAppliedState &&
+            bool materialStateMatches =
+                _hasAppliedState &&
                 _hwnd != IntPtr.Zero &&
                 _lastMaterial == material &&
                 _lastThemeColor == themeColor &&
                 _lastTintSetting == tintSetting &&
                 _lastAccurateWin11Colors == useAccurateWin11Colors &&
-                _lastEffectsEnabled == effectsEnabled &&
-                _lastSoftEdgeEnabled == softEdgeEnabled)
+                _lastEffectsEnabled == effectsEnabled;
+
+            if (materialStateMatches && _lastSoftEdgeEnabled == softEdgeEnabled)
             {
                 SyncToOwner(visible);
                 return;
             }
 
 #if NET10_0_OR_GREATER
-            bool canUseComposition = (material == ResolvedBackdropMaterial.None ? SupportsCompositionSoftEdge : IsWindows11OrGreater) && EnsureCompositor();
+            bool canUseComposition = IsWindows11OrGreater && EnsureCompositor();
             if (canUseComposition)
             {
                 if (_hwnd != IntPtr.Zero && !_usesComposition)
                 {
                     DestroyBackdropWindow();
+                    materialStateMatches = false;
                 }
 
                 if (EnsureCompositionWindow())
                 {
-                    if (material != ResolvedBackdropMaterial.None)
+                    if (!materialStateMatches)
                     {
-                        ApplyCompositionBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                        if (material != ResolvedBackdropMaterial.None)
+                        {
+                            ApplyCompositionBrush(material, themeColor, tintSetting, useAccurateWin11Colors, effectsEnabled);
+                        }
+                        else
+                        {
+                            ClearMaterialBrushes();
+                        }
                     }
-                    else
+
+                    if (!softEdgeEnabled)
                     {
-                        ClearMaterialBrushes();
+                        DisposeFadeBrushes();
+                    }
+                    else if (!effectsEnabled)
+                    {
+                        ClearBlurEffectBrush();
                     }
 
                     _hasAppliedFadeState = false;
@@ -263,7 +278,7 @@ namespace RetroBar.Utilities
         public void SyncToOwner(bool visible, AppBarEdge edge, double dpiScale, bool hasMaximizedWindow)
         {
             _currentEdge = edge;
-            if (dpiScale > 0)
+            if (double.IsFinite(dpiScale) && dpiScale > 0)
             {
                 _currentDpiScale = dpiScale;
             }
@@ -293,6 +308,13 @@ namespace RetroBar.Utilities
 
             if (overhangOnly && fadePx <= 0)
             {
+#if NET10_0_OR_GREATER
+                if (_usesComposition && _blurOverhang != null)
+                {
+                    try { _blurOverhang.IsVisible = false; } catch { }
+                    _hasAppliedFadeState = false;
+                }
+#endif
                 SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_HIDEWINDOW);
                 return;
             }
@@ -818,7 +840,15 @@ namespace RetroBar.Utilities
                 try { newBackdropBrush?.Dispose(); } catch { }
                 newBackdropBrush = null;
                 ResolveEffectiveBaseColor(material, themeColor, useAccurateWin11Colors, out Color fb);
-                newBrush = s_compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, fb.R, fb.G, fb.B));
+                try
+                {
+                    newBrush = s_compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, fb.R, fb.G, fb.B));
+                }
+                catch (Exception fallbackEx)
+                {
+                    ShellLogger.Warning($"TaskbarBackdropWindow: Failed to create fallback color brush: {fallbackEx.Message}");
+                    return;
+                }
             }
 
             CompositionBrush oldBrush = _currentBrush;
@@ -829,9 +859,9 @@ namespace RetroBar.Utilities
             // Temporarily detach from mask brush before disposing old source brush
             if (_maskBrush != null)
             {
-                _maskBrush.Source = newBrush;
+                try { _maskBrush.Source = newBrush; } catch { }
             }
-            _fill.Brush = newBrush;
+            try { _fill.Brush = newBrush; } catch { }
 
             try { oldBrush?.Dispose(); } catch { }
             try { oldBackdropBrush?.Dispose(); } catch { }
@@ -844,9 +874,16 @@ namespace RetroBar.Utilities
                 try { _maskBrush.Source = null; } catch { }
             }
 
-            if (_fill != null && (_fill.Brush == _currentBrush || _fill.Brush == _maskBrush))
+            if (_fill != null)
             {
-                try { _fill.Brush = null; } catch { }
+                try
+                {
+                    if (_fill.Brush == _currentBrush || _fill.Brush == _maskBrush)
+                    {
+                        _fill.Brush = null;
+                    }
+                }
+                catch { }
             }
 
             try { _currentBrush?.Dispose(); } catch { }
@@ -878,9 +915,16 @@ namespace RetroBar.Utilities
             try { _blurGradientBrush?.Dispose(); } catch { }
             _blurGradientBrush = null;
 
-            if (_fill != null && (_fill.Brush == _maskBrush || _fill.Brush == _fadeGradientBrush))
+            if (_fill != null)
             {
-                try { _fill.Brush = _currentBrush; } catch { }
+                try
+                {
+                    if (_fill.Brush == _maskBrush || _fill.Brush == _fadeGradientBrush)
+                    {
+                        _fill.Brush = _currentBrush;
+                    }
+                }
+                catch { }
             }
 
             if (_maskBrush != null)
@@ -961,6 +1005,11 @@ namespace RetroBar.Utilities
             ClearBlurEffectBrush();
 
             CompositionBrush hostBackdrop = s_compositor.CreateHostBackdropBrush();
+            if (hostBackdrop == null)
+            {
+                throw new InvalidOperationException("CreateHostBackdropBrush returned null.");
+            }
+
             var sourceParam = new CompositionEffectSourceParameter("Backdrop");
             var blurNode = new D2DEffectNode(
                 D2DEffectComWrappers.ClsidD2D1GaussianBlur,
@@ -971,12 +1020,13 @@ namespace RetroBar.Utilities
                 ],
                 [sourceParam]);
 
+            CompositionEffectBrush fx = null;
             IntPtr effectAbi = D2DEffectComWrappers.Instance.GetOrCreateComInterfaceForObject(blurNode, CreateComInterfaceFlags.None);
             try
             {
                 IGraphicsEffect graphicsEffect = MarshalInterface<IGraphicsEffect>.FromAbi(effectAbi);
                 using CompositionEffectFactory factory = s_compositor.CreateEffectFactory(graphicsEffect);
-                CompositionEffectBrush fx = factory.CreateBrush();
+                fx = factory.CreateBrush();
                 fx.SetSourceParameter("Backdrop", hostBackdrop);
                 _blurEffectBrush = fx;
                 _blurHostBackdropBrush = hostBackdrop;
@@ -984,6 +1034,7 @@ namespace RetroBar.Utilities
             }
             catch
             {
+                try { fx?.Dispose(); } catch { }
                 try { hostBackdrop.Dispose(); } catch { }
                 throw;
             }
@@ -1002,7 +1053,11 @@ namespace RetroBar.Utilities
 
             if (!effectsEnabled || fadePx <= 0)
             {
-                _blurOverhang.IsVisible = false;
+                try { _blurOverhang.IsVisible = false; } catch { }
+                if (!effectsEnabled)
+                {
+                    ClearBlurEffectBrush();
+                }
                 return;
             }
 
@@ -1070,7 +1125,7 @@ namespace RetroBar.Utilities
             catch (Exception ex)
             {
                 ShellLogger.Warning($"TaskbarBackdropWindow: Failed to apply overhang blur: {ex.Message}");
-                _blurOverhang.IsVisible = false;
+                try { _blurOverhang.IsVisible = false; } catch { }
             }
         }
 
@@ -1159,6 +1214,10 @@ namespace RetroBar.Utilities
                     _maskBrush.Mask = _fadeGradientBrush;
                     _fill.Brush = _maskBrush;
                 }
+                else
+                {
+                    _fill.Brush = null;
+                }
 
                 RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
             }
@@ -1167,11 +1226,11 @@ namespace RetroBar.Utilities
                 ShellLogger.Warning($"TaskbarBackdropWindow: Failed to apply soft edge mask: {ex.Message}");
                 if (_blurOverhang != null)
                 {
-                    _blurOverhang.IsVisible = false;
+                    try { _blurOverhang.IsVisible = false; } catch { }
                 }
                 if (!overhangOnly)
                 {
-                    _fill.Brush = _currentBrush;
+                    try { _fill.Brush = _currentBrush; } catch { }
                 }
             }
         }
@@ -1274,18 +1333,20 @@ namespace RetroBar.Utilities
                 [PropertyValue.CreateUInt32(23)],
                 [luminosityBlend, tintFlood]);
 
+            CompositionEffectBrush effectBrush = null;
             IntPtr effectAbi = D2DEffectComWrappers.Instance.GetOrCreateComInterfaceForObject(tintBlend, CreateComInterfaceFlags.None);
             try
             {
                 IGraphicsEffect graphicsEffect = MarshalInterface<IGraphicsEffect>.FromAbi(effectAbi);
                 using CompositionEffectFactory factory = s_compositor.CreateEffectFactory(graphicsEffect);
-                CompositionEffectBrush effectBrush = factory.CreateBrush();
+                effectBrush = factory.CreateBrush();
                 effectBrush.SetSourceParameter("Backdrop", backdrop);
                 ownedBackdropBrush = backdrop;
                 return effectBrush;
             }
             catch
             {
+                try { effectBrush?.Dispose(); } catch { }
                 try { backdrop.Dispose(); } catch { }
                 throw;
             }
