@@ -594,14 +594,30 @@ namespace RetroBar.Utilities
             set => Set(ref _softEdgeCrossfade, value);
         }
 
-        private int _softEdgeCrossfadeSize = 12;
-        public int SoftEdgeCrossfadeSize
+        private SoftEdgeCrossfadeModeOption _softEdgeCrossfadeMode = SoftEdgeCrossfadeModeOption.Standard;
+        public SoftEdgeCrossfadeModeOption SoftEdgeCrossfadeMode
         {
-            get => _softEdgeCrossfadeSize;
-            set => Set(ref _softEdgeCrossfadeSize, Math.Clamp(value, 2, 32));
+            get => _softEdgeCrossfadeMode;
+            set => SetEnum(ref _softEdgeCrossfadeMode, value);
         }
 
-        private bool _softEdgeCrossfadeMaximizedOnly = false;
+        private double _softEdgeCrossfadeSize = 4.0;
+        public double SoftEdgeCrossfadeSize
+        {
+            get => _softEdgeCrossfadeSize;
+            set
+            {
+                if (!double.IsFinite(value))
+                {
+                    return;
+                }
+
+                double clamped = Math.Clamp(Math.Round(value * 2.0, MidpointRounding.AwayFromZero) / 2.0, 1.0, 24.0);
+                Set(ref _softEdgeCrossfadeSize, clamped);
+            }
+        }
+
+        private bool _softEdgeCrossfadeMaximizedOnly = true;
         public bool SoftEdgeCrossfadeMaximizedOnly
         {
             get => _softEdgeCrossfadeMaximizedOnly;
@@ -725,6 +741,12 @@ namespace RetroBar.Utilities
         Acrylic,
         Mica,
         MicaAlt
+    }
+
+    public enum SoftEdgeCrossfadeModeOption
+    {
+        Standard,
+        SubPixel
     }
     #endregion
 

@@ -107,7 +107,9 @@ namespace RetroBar.Utilities
         private float _lastBlurSigma = -1f;
 
         private bool _hasAppliedFadeState;
-        private int _lastAppliedFadePx = -1;
+        private int _lastAppliedOverhangPx = -1;
+        private float _lastAppliedExactFadePx = -1f;
+        private SoftEdgeCrossfadeModeOption _lastAppliedFadeMode;
         private int _lastAppliedTotalExtent = -1;
         private AppBarEdge _lastAppliedEdge = AppBarEdge.Bottom;
         private bool _lastAppliedOverhangOnly;
@@ -303,10 +305,10 @@ namespace RetroBar.Utilities
                 return;
             }
 
-            int fadePx = ComputeFadePixels();
+            ComputeFadeMetrics(out int overhangPx, out float exactFadePx, out SoftEdgeCrossfadeModeOption fadeMode);
             bool overhangOnly = _lastMaterial == ResolvedBackdropMaterial.None;
 
-            if (overhangOnly && fadePx <= 0)
+            if (overhangOnly && overhangPx <= 0)
             {
 #if NET10_0_OR_GREATER
                 if (_usesComposition && _blurOverhang != null)
@@ -324,27 +326,27 @@ namespace RetroBar.Utilities
             int winW = width;
             int winH = height;
 
-            if (fadePx > 0)
+            if (overhangPx > 0)
             {
                 if (overhangOnly)
                 {
                     switch (_currentEdge)
                     {
                         case AppBarEdge.Bottom:
-                            winY = rc.Top - fadePx;
-                            winH = fadePx;
+                            winY = rc.Top - overhangPx;
+                            winH = overhangPx;
                             break;
                         case AppBarEdge.Top:
                             winY = rc.Bottom;
-                            winH = fadePx;
+                            winH = overhangPx;
                             break;
                         case AppBarEdge.Left:
                             winX = rc.Right;
-                            winW = fadePx;
+                            winW = overhangPx;
                             break;
                         case AppBarEdge.Right:
-                            winX = rc.Left - fadePx;
-                            winW = fadePx;
+                            winX = rc.Left - overhangPx;
+                            winW = overhangPx;
                             break;
                     }
                 }
@@ -353,18 +355,18 @@ namespace RetroBar.Utilities
                     switch (_currentEdge)
                     {
                         case AppBarEdge.Bottom:
-                            winY = rc.Top - fadePx;
-                            winH = height + fadePx;
+                            winY = rc.Top - overhangPx;
+                            winH = height + overhangPx;
                             break;
                         case AppBarEdge.Top:
-                            winH = height + fadePx;
+                            winH = height + overhangPx;
                             break;
                         case AppBarEdge.Left:
-                            winW = width + fadePx;
+                            winW = width + overhangPx;
                             break;
                         case AppBarEdge.Right:
-                            winX = rc.Left - fadePx;
-                            winW = width + fadePx;
+                            winX = rc.Left - overhangPx;
+                            winW = width + overhangPx;
                             break;
                     }
                 }
@@ -374,32 +376,47 @@ namespace RetroBar.Utilities
             if (_usesComposition)
             {
                 int totalExtent = (_currentEdge == AppBarEdge.Bottom || _currentEdge == AppBarEdge.Top) ? winH : winW;
-                ApplySoftEdgeVisualState(fadePx, totalExtent, _currentEdge, overhangOnly, _lastThemeColor, _lastEffectsEnabled);
+                ApplySoftEdgeVisualState(overhangPx, exactFadePx, fadeMode, totalExtent, _currentEdge, overhangOnly, _lastThemeColor, _lastEffectsEnabled);
             }
 #endif
 
             SetWindowPos(_hwnd, _ownerTaskbarHwnd, winX, winY, winW, winH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
 
-        private int ComputeFadePixels()
+        private void ComputeFadeMetrics(out int overhangPx, out float exactFadePx, out SoftEdgeCrossfadeModeOption mode)
         {
+            mode = Settings.Instance.SoftEdgeCrossfadeMode;
+            overhangPx = 0;
+            exactFadePx = 0f;
+
             if (!_usesComposition || !Settings.Instance.SoftEdgeCrossfade)
             {
-                return 0;
+                return;
             }
 
             if (Settings.Instance.SoftEdgeCrossfadeMaximizedOnly && !_currentHasMaximizedWindow)
             {
-                return 0;
+                return;
             }
 
-            int dipSize = Math.Clamp(Settings.Instance.SoftEdgeCrossfadeSize, 0, 32);
-            if (dipSize <= 0)
+            double rawDipSize = Settings.Instance.SoftEdgeCrossfadeSize;
+            if (!double.IsFinite(rawDipSize) || rawDipSize <= 0.0)
             {
-                return 0;
+                return;
             }
 
-            return Math.Clamp((int)Math.Round(dipSize * _currentDpiScale), 1, 128);
+            if (mode == SoftEdgeCrossfadeModeOption.SubPixel)
+            {
+                double dipSize = Math.Clamp(rawDipSize, 0.5, 24.0);
+                exactFadePx = (float)Math.Clamp(dipSize * _currentDpiScale, 0.5, 128.0);
+                overhangPx = Math.Clamp((int)Math.Ceiling(exactFadePx), 1, 128);
+            }
+            else
+            {
+                double dipSize = Math.Clamp(Math.Round(rawDipSize, MidpointRounding.AwayFromZero), 1.0, 24.0);
+                overhangPx = Math.Clamp((int)Math.Round(dipSize * _currentDpiScale), 1, 128);
+                exactFadePx = overhangPx;
+            }
         }
 
         public void Hide()
@@ -997,7 +1014,7 @@ namespace RetroBar.Utilities
 
         private void EnsureOverhangBlurBrush(float sigma)
         {
-            if (_blurEffectBrush != null && Math.Abs(_lastBlurSigma - sigma) < 0.25f)
+            if (_blurEffectBrush != null && Math.Abs(_lastBlurSigma - sigma) < 0.05f)
             {
                 return;
             }
@@ -1044,14 +1061,14 @@ namespace RetroBar.Utilities
             }
         }
 
-        private void ApplyOverhangBlurVisual(int fadePx, float fadeFraction, AppBarEdge edge, bool overhangOnly, bool effectsEnabled)
+        private void ApplyOverhangBlurVisual(int overhangPx, float exactFadePx, SoftEdgeCrossfadeModeOption mode, float overhangFraction, AppBarEdge edge, bool overhangOnly, bool effectsEnabled)
         {
             if (_blurOverhang == null)
             {
                 return;
             }
 
-            if (!effectsEnabled || fadePx <= 0)
+            if (!effectsEnabled || overhangPx <= 0 || exactFadePx <= 0f)
             {
                 try { _blurOverhang.IsVisible = false; } catch { }
                 if (!effectsEnabled)
@@ -1074,32 +1091,44 @@ namespace RetroBar.Utilities
                     {
                         case AppBarEdge.Bottom:
                             _blurOverhang.RelativeOffsetAdjustment = Vector3.Zero;
-                            _blurOverhang.RelativeSizeAdjustment = new Vector2(1f, fadeFraction);
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(1f, overhangFraction);
                             break;
                         case AppBarEdge.Top:
-                            _blurOverhang.RelativeOffsetAdjustment = new Vector3(0f, 1f - fadeFraction, 0f);
-                            _blurOverhang.RelativeSizeAdjustment = new Vector2(1f, fadeFraction);
+                            _blurOverhang.RelativeOffsetAdjustment = new Vector3(0f, 1f - overhangFraction, 0f);
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(1f, overhangFraction);
                             break;
                         case AppBarEdge.Left:
-                            _blurOverhang.RelativeOffsetAdjustment = new Vector3(1f - fadeFraction, 0f, 0f);
-                            _blurOverhang.RelativeSizeAdjustment = new Vector2(fadeFraction, 1f);
+                            _blurOverhang.RelativeOffsetAdjustment = new Vector3(1f - overhangFraction, 0f, 0f);
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(overhangFraction, 1f);
                             break;
                         case AppBarEdge.Right:
                             _blurOverhang.RelativeOffsetAdjustment = Vector3.Zero;
-                            _blurOverhang.RelativeSizeAdjustment = new Vector2(fadeFraction, 1f);
+                            _blurOverhang.RelativeSizeAdjustment = new Vector2(overhangFraction, 1f);
                             break;
                     }
                 }
 
-                // Softly blur the maximized app's bottom border/chrome inside the overhang so 1px window frames dissolve cleanly
-                float sigma = Math.Clamp(fadePx * 0.45f, 2.0f, 9.0f);
+                // Softly blur the maximized app's bottom border/chrome inside the overhang so 1px window frames dissolve cleanly.
+                // Standard mode keeps the 2.0 sigma floor; SubPixel mode scales sigma down smoothly to 0.6 for ultra-fine sizes.
+                float minSigma = mode == SoftEdgeCrossfadeModeOption.SubPixel ? 0.6f : 2.0f;
+                float sigma = Math.Clamp(exactFadePx * 0.45f, minSigma, 9.0f);
                 EnsureOverhangBlurBrush(sigma);
 
                 _blurGradientBrush ??= s_compositor.CreateLinearGradientBrush();
                 SetEdgeGradientDirection(_blurGradientBrush, edge);
                 ClearStops(_blurGradientBrush, _blurStops);
 
-                // Ramp blur mask smoothly from 0 at outer edge to full strength by 65% of the overhang
+                float localPad = Math.Clamp((overhangPx - exactFadePx) / overhangPx, 0f, 0.99f);
+                float localSpan = 1.0f - localPad;
+
+                if (localPad > 0.0001f)
+                {
+                    var padStop = s_compositor.CreateColorGradientStop(0.0f, Windows.UI.Color.FromArgb(0, 255, 255, 255));
+                    _blurStops.Add(padStop);
+                    _blurGradientBrush.ColorStops.Add(padStop);
+                }
+
+                // Ramp blur mask smoothly from 0 at outer edge to full strength by 65% of the active fade span
                 const float blurRampEnd = 0.65f;
                 const int blurSteps = 4;
                 for (int i = 0; i <= blurSteps; i++)
@@ -1107,7 +1136,8 @@ namespace RetroBar.Utilities
                     float u = (float)i / blurSteps;
                     float smooth = u * u * (3f - 2f * u);
                     byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * 255f), 0, 255);
-                    var stop = s_compositor.CreateColorGradientStop(u * blurRampEnd, Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
+                    float offset = localPad + u * blurRampEnd * localSpan;
+                    var stop = s_compositor.CreateColorGradientStop(offset, Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
                     _blurStops.Add(stop);
                     _blurGradientBrush.ColorStops.Add(stop);
                 }
@@ -1129,7 +1159,7 @@ namespace RetroBar.Utilities
             }
         }
 
-        private void ApplySoftEdgeVisualState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor, bool effectsEnabled)
+        private void ApplySoftEdgeVisualState(int overhangPx, float exactFadePx, SoftEdgeCrossfadeModeOption mode, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor, bool effectsEnabled)
         {
             if (s_compositor == null || _fill == null)
             {
@@ -1137,7 +1167,9 @@ namespace RetroBar.Utilities
             }
 
             if (_hasAppliedFadeState &&
-                _lastAppliedFadePx == fadePx &&
+                _lastAppliedOverhangPx == overhangPx &&
+                Math.Abs(_lastAppliedExactFadePx - exactFadePx) < 0.001f &&
+                _lastAppliedFadeMode == mode &&
                 _lastAppliedTotalExtent == totalExtent &&
                 _lastAppliedEdge == edge &&
                 _lastAppliedOverhangOnly == overhangOnly &&
@@ -1149,7 +1181,7 @@ namespace RetroBar.Utilities
 
             try
             {
-                if (fadePx <= 0 || totalExtent <= 0)
+                if (overhangPx <= 0 || exactFadePx <= 0f || totalExtent <= 0)
                 {
                     if (_blurOverhang != null)
                     {
@@ -1165,13 +1197,18 @@ namespace RetroBar.Utilities
                         _fill.Brush = null;
                     }
 
-                    RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
+                    RecordFadeState(overhangPx, exactFadePx, mode, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
                     return;
                 }
 
-                float fadeFraction = overhangOnly ? 1.0f : Math.Clamp((float)fadePx / totalExtent, 0.001f, 1.0f);
+                float overhangFraction = overhangOnly ? 1.0f : Math.Clamp((float)overhangPx / totalExtent, 0.001f, 1.0f);
+                float padPx = Math.Max(0f, overhangPx - exactFadePx);
+                float padFraction = overhangOnly
+                    ? Math.Clamp(padPx / overhangPx, 0f, 0.99f)
+                    : Math.Clamp(padPx / totalExtent, 0f, Math.Max(0f, overhangFraction - 0.0005f));
+                float fadeSpanFraction = Math.Max(0.0005f, overhangFraction - padFraction);
 
-                ApplyOverhangBlurVisual(fadePx, fadeFraction, edge, overhangOnly, effectsEnabled);
+                ApplyOverhangBlurVisual(overhangPx, exactFadePx, mode, overhangFraction, edge, overhangOnly, effectsEnabled);
 
                 _fadeGradientBrush ??= s_compositor.CreateLinearGradientBrush();
                 SetEdgeGradientDirection(_fadeGradientBrush, edge);
@@ -1182,6 +1219,13 @@ namespace RetroBar.Utilities
 
                 ClearStops(_fadeGradientBrush, _fadeStops);
 
+                if (padFraction > 0.0001f)
+                {
+                    var padStop = s_compositor.CreateColorGradientStop(0.0f, Windows.UI.Color.FromArgb(0, r, g, b));
+                    _fadeStops.Add(padStop);
+                    _fadeGradientBrush.ColorStops.Add(padStop);
+                }
+
                 // Front-loaded smoothstep (u^0.75) reaches high opacity over the final 3-4px where app window borders sit
                 // while keeping zero slope at both ends to prevent Mach-band creases.
                 const int rampSteps = 6;
@@ -1191,12 +1235,13 @@ namespace RetroBar.Utilities
                     float shaped = MathF.Pow(u, 0.75f);
                     float smooth = shaped * shaped * (3f - 2f * shaped);
                     byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * 255f), 0, 255);
-                    var stop = s_compositor.CreateColorGradientStop(u * fadeFraction, Windows.UI.Color.FromArgb(alpha, r, g, b));
+                    float offset = padFraction + u * fadeSpanFraction;
+                    var stop = s_compositor.CreateColorGradientStop(offset, Windows.UI.Color.FromArgb(alpha, r, g, b));
                     _fadeStops.Add(stop);
                     _fadeGradientBrush.ColorStops.Add(stop);
                 }
 
-                if (fadeFraction < 1.0f)
+                if (overhangFraction < 1.0f)
                 {
                     var endStop = s_compositor.CreateColorGradientStop(1.0f, Windows.UI.Color.FromArgb(255, r, g, b));
                     _fadeStops.Add(endStop);
@@ -1219,7 +1264,7 @@ namespace RetroBar.Utilities
                     _fill.Brush = null;
                 }
 
-                RecordFadeState(fadePx, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
+                RecordFadeState(overhangPx, exactFadePx, mode, totalExtent, edge, overhangOnly, overhangColor, effectsEnabled);
             }
             catch (Exception ex)
             {
@@ -1235,10 +1280,12 @@ namespace RetroBar.Utilities
             }
         }
 
-        private void RecordFadeState(int fadePx, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor, bool effectsEnabled)
+        private void RecordFadeState(int overhangPx, float exactFadePx, SoftEdgeCrossfadeModeOption mode, int totalExtent, AppBarEdge edge, bool overhangOnly, Color overhangColor, bool effectsEnabled)
         {
             _hasAppliedFadeState = true;
-            _lastAppliedFadePx = fadePx;
+            _lastAppliedOverhangPx = overhangPx;
+            _lastAppliedExactFadePx = exactFadePx;
+            _lastAppliedFadeMode = mode;
             _lastAppliedTotalExtent = totalExtent;
             _lastAppliedEdge = edge;
             _lastAppliedOverhangOnly = overhangOnly;

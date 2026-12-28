@@ -739,16 +739,29 @@
                             </CheckBox>
                             <DockPanel>
                                 <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboSoftEdgeCrossfadeMode}">
+                                    <AccessText Text="{DynamicResource soft_edge_crossfade_mode_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboSoftEdgeCrossfadeMode"
+                                          ItemsSource="{DynamicResource soft_edge_crossfade_mode_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeMode, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboSoftEdgeCrossfadeMode_SelectionChanged" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
                                        Target="{Binding ElementName=sldSoftEdgeCrossfadeSize}">
                                     <AccessText Text="{DynamicResource soft_edge_crossfade_size_text}" />
                                 </Label>
                                 <Slider x:Name="sldSoftEdgeCrossfadeSize"
                                         Orientation="Horizontal"
                                         IsSnapToTickEnabled="True"
+                                        AutoToolTipPlacement="TopLeft"
                                         Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeSize, UpdateSourceTrigger=PropertyChanged}"
-                                        Minimum="2"
-                                        Maximum="32"
-                                        TickFrequency="2"
+                                        Minimum="1"
+                                        Maximum="24"
+                                        TickFrequency="1"
+                                        SmallChange="1"
+                                        LargeChange="2"
                                         TickPlacement="BottomRight"
                                         HorizontalAlignment="Right"
                                         Margin="0,4,0,3"

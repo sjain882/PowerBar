@@ -109,7 +109,8 @@ namespace RetroBar
                 UpdateThemeOverrideUI();
             }
             else if (e.PropertyName == nameof(Settings.BackdropMaterial) ||
-                     e.PropertyName == nameof(Settings.SoftEdgeCrossfade))
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfade) ||
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode))
             {
                 UpdateBackdropUI();
             }
@@ -235,8 +236,15 @@ namespace RetroBar
 
             bool softEdgeSupported = TaskbarBackdropWindow.SupportsCompositionSoftEdge;
             bool softEdgeEnabled = softEdgeSupported && Settings.Instance.SoftEdgeCrossfade;
+            bool subPixelMode = Settings.Instance.SoftEdgeCrossfadeMode == SoftEdgeCrossfadeModeOption.SubPixel;
+
             cbSoftEdgeCrossfade.IsEnabled = softEdgeSupported;
+            cboSoftEdgeCrossfadeMode.IsEnabled = softEdgeEnabled;
             sldSoftEdgeCrossfadeSize.IsEnabled = softEdgeEnabled;
+            sldSoftEdgeCrossfadeSize.TickFrequency = subPixelMode ? 0.5 : 1.0;
+            sldSoftEdgeCrossfadeSize.SmallChange = subPixelMode ? 0.5 : 1.0;
+            sldSoftEdgeCrossfadeSize.LargeChange = subPixelMode ? 1.0 : 2.0;
+            sldSoftEdgeCrossfadeSize.AutoToolTipPrecision = subPixelMode ? 1 : 0;
             cbSoftEdgeCrossfadeMaximizedOnly.IsEnabled = softEdgeEnabled;
         }
 
@@ -456,6 +464,14 @@ namespace RetroBar
             if (cboBackdropMaterial.SelectedItem == null)
             {
                 cboBackdropMaterial.SelectedValue = cboBackdropMaterial.Items[(int)Settings.Instance.BackdropMaterial];
+            }
+        }
+
+        private void CboSoftEdgeCrossfadeMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboSoftEdgeCrossfadeMode.SelectedItem == null)
+            {
+                cboSoftEdgeCrossfadeMode.SelectedValue = cboSoftEdgeCrossfadeMode.Items[(int)Settings.Instance.SoftEdgeCrossfadeMode];
             }
         }
 

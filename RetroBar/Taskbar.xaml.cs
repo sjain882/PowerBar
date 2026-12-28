@@ -211,7 +211,8 @@ namespace RetroBar
                 UpdateMaximizedWindowTimer();
                 UpdateBackdropWindow();
             }
-            else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeSize))
+            else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeSize) ||
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode))
             {
                 SyncBackdropWindow();
             }
