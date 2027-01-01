@@ -578,16 +578,15 @@ namespace RetroBar
 
                 double startDip = Math.Clamp(horizontal ? bounds.Left : bounds.Top, 0.0, taskbarExtent);
                 double endDip = Math.Clamp(horizontal ? bounds.Right : bounds.Bottom, 0.0, taskbarExtent);
-                double lengthDip = endDip - startDip;
-                if (lengthDip < 1.0)
+                float startPx = MathF.Round((float)(startDip * dpi));
+                float endPx = MathF.Round((float)(endDip * dpi));
+                float lengthPx = endPx - startPx;
+                if (lengthPx < 1.0f)
                 {
                     return;
                 }
 
-                _highlightSlices.Add(new BackdropHighlightSlice(
-                    (float)(startDip * dpi),
-                    (float)(lengthDip * dpi),
-                    color));
+                _highlightSlices.Add(new BackdropHighlightSlice(startPx, lengthPx, color));
             }
             catch
             { }
