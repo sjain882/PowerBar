@@ -771,10 +771,37 @@
                                       IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeMaximizedOnly, UpdateSourceTrigger=PropertyChanged}">
                                 <Label Content="{DynamicResource soft_edge_crossfade_maximized_only}" />
                             </CheckBox>
-                            <CheckBox x:Name="cbSoftEdgeCrossfadeHighlights"
-                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeCrossfadeHighlights, UpdateSourceTrigger=PropertyChanged}">
-                                <Label Content="{DynamicResource soft_edge_crossfade_highlights}" />
-                            </CheckBox>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboSoftEdgeHighlightBehavior}">
+                                    <AccessText Text="{DynamicResource soft_edge_highlight_behavior_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboSoftEdgeHighlightBehavior"
+                                          ItemsSource="{DynamicResource soft_edge_highlight_behavior_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeHighlightBehavior, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboSoftEdgeHighlightBehavior_SelectionChanged" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=sldSoftEdgeHighlightFadeSize}">
+                                    <AccessText Text="{DynamicResource soft_edge_highlight_fade_size_text}" />
+                                </Label>
+                                <Slider x:Name="sldSoftEdgeHighlightFadeSize"
+                                        Orientation="Horizontal"
+                                        IsSnapToTickEnabled="True"
+                                        AutoToolTipPlacement="TopLeft"
+                                        AutoToolTipPrecision="1"
+                                        Value="{Binding Source={x:Static Settings:Settings.Instance}, Path=SoftEdgeHighlightFadeSize, UpdateSourceTrigger=PropertyChanged}"
+                                        Minimum="1"
+                                        Maximum="16"
+                                        TickFrequency="0.5"
+                                        SmallChange="0.5"
+                                        LargeChange="1"
+                                        TickPlacement="BottomRight"
+                                        HorizontalAlignment="Right"
+                                        Margin="0,4,0,3"
+                                        Width="193" />
+                            </DockPanel>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>

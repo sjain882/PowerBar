@@ -624,11 +624,27 @@ namespace RetroBar.Utilities
             set => Set(ref _softEdgeCrossfadeMaximizedOnly, value);
         }
 
-        private bool _softEdgeCrossfadeHighlights = true;
-        public bool SoftEdgeCrossfadeHighlights
+        private SoftEdgeHighlightBehaviorOption _softEdgeHighlightBehavior = SoftEdgeHighlightBehaviorOption.BleedIntoOverhang;
+        public SoftEdgeHighlightBehaviorOption SoftEdgeHighlightBehavior
         {
-            get => _softEdgeCrossfadeHighlights;
-            set => Set(ref _softEdgeCrossfadeHighlights, value);
+            get => _softEdgeHighlightBehavior;
+            set => SetEnum(ref _softEdgeHighlightBehavior, value);
+        }
+
+        private double _softEdgeHighlightFadeSize = 2.5;
+        public double SoftEdgeHighlightFadeSize
+        {
+            get => _softEdgeHighlightFadeSize;
+            set
+            {
+                if (!double.IsFinite(value))
+                {
+                    return;
+                }
+
+                double clamped = Math.Clamp(Math.Round(value * 2.0, MidpointRounding.AwayFromZero) / 2.0, 1.0, 16.0);
+                Set(ref _softEdgeHighlightFadeSize, clamped);
+            }
         }
         #endregion
         
@@ -754,6 +770,13 @@ namespace RetroBar.Utilities
     {
         Standard,
         SubPixel
+    }
+
+    public enum SoftEdgeHighlightBehaviorOption
+    {
+        Off,
+        CrossfadeSelf,
+        BleedIntoOverhang
     }
     #endregion
 

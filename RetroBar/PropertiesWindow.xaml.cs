@@ -110,7 +110,8 @@ namespace RetroBar
             }
             else if (e.PropertyName == nameof(Settings.BackdropMaterial) ||
                      e.PropertyName == nameof(Settings.SoftEdgeCrossfade) ||
-                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode))
+                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode) ||
+                     e.PropertyName == nameof(Settings.SoftEdgeHighlightBehavior))
             {
                 UpdateBackdropUI();
             }
@@ -237,6 +238,7 @@ namespace RetroBar
             bool softEdgeSupported = TaskbarBackdropWindow.SupportsCompositionSoftEdge;
             bool softEdgeEnabled = softEdgeSupported && Settings.Instance.SoftEdgeCrossfade;
             bool subPixelMode = Settings.Instance.SoftEdgeCrossfadeMode == SoftEdgeCrossfadeModeOption.SubPixel;
+            bool bleedEnabled = softEdgeEnabled && Settings.Instance.SoftEdgeHighlightBehavior == SoftEdgeHighlightBehaviorOption.BleedIntoOverhang;
 
             cbSoftEdgeCrossfade.IsEnabled = softEdgeSupported;
             cboSoftEdgeCrossfadeMode.IsEnabled = softEdgeEnabled;
@@ -246,7 +248,8 @@ namespace RetroBar
             sldSoftEdgeCrossfadeSize.LargeChange = subPixelMode ? 1.0 : 2.0;
             sldSoftEdgeCrossfadeSize.AutoToolTipPrecision = subPixelMode ? 1 : 0;
             cbSoftEdgeCrossfadeMaximizedOnly.IsEnabled = softEdgeEnabled;
-            cbSoftEdgeCrossfadeHighlights.IsEnabled = softEdgeEnabled;
+            cboSoftEdgeHighlightBehavior.IsEnabled = softEdgeEnabled;
+            sldSoftEdgeHighlightFadeSize.IsEnabled = bleedEnabled;
         }
 
         private void LoadThemes()
@@ -473,6 +476,14 @@ namespace RetroBar
             if (cboSoftEdgeCrossfadeMode.SelectedItem == null)
             {
                 cboSoftEdgeCrossfadeMode.SelectedValue = cboSoftEdgeCrossfadeMode.Items[(int)Settings.Instance.SoftEdgeCrossfadeMode];
+            }
+        }
+
+        private void CboSoftEdgeHighlightBehavior_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboSoftEdgeHighlightBehavior.SelectedItem == null)
+            {
+                cboSoftEdgeHighlightBehavior.SelectedValue = cboSoftEdgeHighlightBehavior.Items[(int)Settings.Instance.SoftEdgeHighlightBehavior];
             }
         }
 

@@ -46,7 +46,19 @@ namespace RetroBar
         private bool _isAutoHidden;
         private bool _highlightUpdatePending;
         private readonly List<BackdropHighlightSlice> _highlightSlices = new();
+        private readonly Dictionary<Border, FadedBorderState> _fadedBorders = new();
+        private readonly HashSet<Border> _visitedFadedBorders = new();
+        private readonly List<Border> _bordersToRestore = new();
         private readonly Stack<DependencyObject> _highlightWalkStack = new();
+
+        private struct FadedBorderState
+        {
+            public SolidColorBrush SourceBrush;
+            public LinearGradientBrush AppliedBrush;
+            public double FadeDip;
+            public double ExtentDip;
+            public AppBarEdge Edge;
+        }
 
         private double _unlockedMargin;
         public double DesiredRowHeight { get; private set; }
@@ -227,7 +239,8 @@ namespace RetroBar
             }
             else if (e.PropertyName == nameof(Settings.SoftEdgeCrossfadeSize) ||
                      e.PropertyName == nameof(Settings.SoftEdgeCrossfadeMode) ||
-                     e.PropertyName == nameof(Settings.SoftEdgeCrossfadeHighlights))
+                     e.PropertyName == nameof(Settings.SoftEdgeHighlightBehavior) ||
+                     e.PropertyName == nameof(Settings.SoftEdgeHighlightFadeSize))
             {
                 SyncBackdropWindow();
                 ScheduleBackdropHighlightsUpdate();
@@ -411,22 +424,21 @@ namespace RetroBar
 
         internal void ScheduleBackdropHighlightsUpdate()
         {
-            if (_backdropWindow == null || _isAutoHidden)
-            {
-                return;
-            }
-
-            if (!Settings.Instance.SoftEdgeCrossfade ||
-                !Settings.Instance.SoftEdgeCrossfadeHighlights ||
-                !TaskbarBackdropWindow.SupportsCompositionSoftEdge)
-            {
-                _highlightSlices.Clear();
-                _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
-                return;
-            }
-
             if (_highlightUpdatePending)
             {
+                return;
+            }
+
+            SoftEdgeHighlightBehaviorOption behavior = Settings.Instance.SoftEdgeHighlightBehavior;
+            bool softEdgeActive = !_isAutoHidden &&
+                                  Settings.Instance.SoftEdgeCrossfade &&
+                                  TaskbarBackdropWindow.SupportsCompositionSoftEdge;
+
+            if (!softEdgeActive || behavior == SoftEdgeHighlightBehaviorOption.Off)
+            {
+                RestoreAllFadedBorders();
+                _highlightSlices.Clear();
+                _backdropWindow?.UpdateEdgeHighlights(_highlightSlices);
                 return;
             }
 
@@ -434,35 +446,124 @@ namespace RetroBar
             Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateBackdropHighlightsNow));
         }
 
-        private void UpdateBackdropHighlightsNow()
+        private void RestoreAllFadedBorders()
         {
-            _highlightUpdatePending = false;
-
-            if (_backdropWindow == null || _isAutoHidden)
+            if (_fadedBorders.Count == 0)
             {
                 return;
             }
 
-            _highlightSlices.Clear();
-
-            if (!Settings.Instance.SoftEdgeCrossfade ||
-                !Settings.Instance.SoftEdgeCrossfadeHighlights ||
-                (Settings.Instance.SoftEdgeCrossfadeMaximizedOnly && !HasMaximizedWindow) ||
-                TaskbarContentControl == null ||
-                ActualWidth <= 0 ||
-                ActualHeight <= 0)
+            foreach (var kvp in _fadedBorders)
             {
-                _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
+                Border border = kvp.Key;
+                FadedBorderState state = kvp.Value;
+                try
+                {
+                    if (ReferenceEquals(border.Background, state.AppliedBrush))
+                    {
+                        border.SetCurrentValue(Border.BackgroundProperty, state.SourceBrush);
+                    }
+                }
+                catch
+                { }
+            }
+
+            _fadedBorders.Clear();
+        }
+
+        private void UpdateBackdropHighlightsNow()
+        {
+            _highlightUpdatePending = false;
+
+            SoftEdgeHighlightBehaviorOption behavior = Settings.Instance.SoftEdgeHighlightBehavior;
+            bool active = !_isAutoHidden &&
+                          Settings.Instance.SoftEdgeCrossfade &&
+                          TaskbarBackdropWindow.SupportsCompositionSoftEdge &&
+                          (!Settings.Instance.SoftEdgeCrossfadeMaximizedOnly || HasMaximizedWindow) &&
+                          TaskbarContentControl != null &&
+                          ActualWidth > 0 &&
+                          ActualHeight > 0 &&
+                          behavior != SoftEdgeHighlightBehaviorOption.Off;
+
+            if (!active)
+            {
+                RestoreAllFadedBorders();
+                _highlightSlices.Clear();
+                _backdropWindow?.UpdateEdgeHighlights(_highlightSlices);
                 return;
             }
 
             bool backdropActive = IsBackdropActive;
             Color themeFace = (Application.Current?.TryFindResource("ButtonFace") as SolidColorBrush)?.Color
                 ?? Color.FromRgb(0x20, 0x20, 0x20);
-            double dpi = double.IsFinite(DpiScale) && DpiScale > 0 ? DpiScale : 1.0;
             bool horizontal = AppBarEdge == AppBarEdge.Bottom || AppBarEdge == AppBarEdge.Top;
-            double taskbarExtent = horizontal ? ActualWidth : ActualHeight;
 
+            if (behavior == SoftEdgeHighlightBehaviorOption.BleedIntoOverhang)
+            {
+                RestoreAllFadedBorders();
+                _highlightSlices.Clear();
+
+                if (_backdropWindow == null)
+                {
+                    return;
+                }
+
+                double dpi = double.IsFinite(DpiScale) && DpiScale > 0 ? DpiScale : 1.0;
+                double taskbarExtent = horizontal ? ActualWidth : ActualHeight;
+
+                _highlightWalkStack.Clear();
+                _highlightWalkStack.Push(TaskbarContentControl);
+
+                while (_highlightWalkStack.Count > 0)
+                {
+                    DependencyObject current = _highlightWalkStack.Pop();
+                    if (current is UIElement uie && uie.Visibility != Visibility.Visible)
+                    {
+                        continue;
+                    }
+
+                    if (current is ButtonBase button)
+                    {
+                        if (button.ActualWidth > 0 && button.ActualHeight > 0 &&
+                            TryFindHighlightBorder(button, backdropActive, themeFace, out Border highlightBorder, out SolidColorBrush sourceBrush))
+                        {
+                            TryAddHighlightSlice(highlightBorder, sourceBrush.Color, dpi, horizontal, taskbarExtent);
+                        }
+                        continue;
+                    }
+
+                    int childCount = VisualTreeHelper.GetChildrenCount(current);
+                    for (int i = 0; i < childCount; i++)
+                    {
+                        _highlightWalkStack.Push(VisualTreeHelper.GetChild(current, i));
+                    }
+                }
+
+                _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
+                return;
+            }
+
+            // CrossfadeSelf: clear any overhang highlight slices and fade the button's own inner-edge background in WPF.
+            if (_highlightSlices.Count > 0)
+            {
+                _highlightSlices.Clear();
+                _backdropWindow?.UpdateEdgeHighlights(_highlightSlices);
+            }
+            else
+            {
+                _backdropWindow?.UpdateEdgeHighlights(_highlightSlices);
+            }
+
+            double scale = double.IsFinite(Settings.Instance.TaskbarScale) && Settings.Instance.TaskbarScale > 0
+                ? Settings.Instance.TaskbarScale
+                : 1.0;
+            double rawCrossfadeSize = Settings.Instance.SoftEdgeCrossfadeSize;
+            double selfFadeDip = Settings.Instance.SoftEdgeCrossfadeMode == SoftEdgeCrossfadeModeOption.SubPixel
+                ? Math.Clamp(rawCrossfadeSize, 0.5, 24.0)
+                : Math.Clamp(Math.Round(rawCrossfadeSize, MidpointRounding.AwayFromZero), 1.0, 24.0);
+            double localFadeDip = selfFadeDip / scale;
+
+            _visitedFadedBorders.Clear();
             _highlightWalkStack.Clear();
             _highlightWalkStack.Push(TaskbarContentControl);
 
@@ -477,9 +578,9 @@ namespace RetroBar
                 if (current is ButtonBase button)
                 {
                     if (button.ActualWidth > 0 && button.ActualHeight > 0 &&
-                        TryFindHighlightBorder(button, backdropActive, themeFace, out Border highlightBorder, out Color highlightColor))
+                        TryFindHighlightBorder(button, backdropActive, themeFace, out Border highlightBorder, out SolidColorBrush sourceBrush))
                     {
-                        TryAddHighlightSlice(highlightBorder, highlightColor, dpi, horizontal, taskbarExtent);
+                        ApplyOrKeepBorderEdgeFade(highlightBorder, sourceBrush, localFadeDip, horizontal);
                     }
                     continue;
                 }
@@ -491,13 +592,38 @@ namespace RetroBar
                 }
             }
 
-            _backdropWindow.UpdateEdgeHighlights(_highlightSlices);
+            _bordersToRestore.Clear();
+            foreach (var kvp in _fadedBorders)
+            {
+                if (!_visitedFadedBorders.Contains(kvp.Key))
+                {
+                    _bordersToRestore.Add(kvp.Key);
+                }
+            }
+
+            for (int i = 0; i < _bordersToRestore.Count; i++)
+            {
+                Border border = _bordersToRestore[i];
+                if (_fadedBorders.TryGetValue(border, out FadedBorderState state))
+                {
+                    try
+                    {
+                        if (ReferenceEquals(border.Background, state.AppliedBrush))
+                        {
+                            border.SetCurrentValue(Border.BackgroundProperty, state.SourceBrush);
+                        }
+                    }
+                    catch
+                    { }
+                    _fadedBorders.Remove(border);
+                }
+            }
         }
 
-        private static bool TryFindHighlightBorder(ButtonBase button, bool backdropActive, Color themeFace, out Border foundBorder, out Color foundColor)
+        private bool TryFindHighlightBorder(ButtonBase button, bool backdropActive, Color themeFace, out Border foundBorder, out SolidColorBrush foundSource)
         {
             foundBorder = null;
-            foundColor = default;
+            foundSource = null;
 
             // Breadth-limited DFS into button template, stopping at ContentPresenter so nested icon/content borders are skipped.
             var stack = new Stack<DependencyObject>();
@@ -517,13 +643,23 @@ namespace RetroBar
 
                 if (node is Border border && border.Visibility == Visibility.Visible && border.ActualWidth > 0 && border.ActualHeight > 0)
                 {
-                    if (border.Background is SolidColorBrush scb && scb.Color.A > 0)
+                    if (_fadedBorders.TryGetValue(border, out FadedBorderState existing) &&
+                        ReferenceEquals(border.Background, existing.AppliedBrush))
+                    {
+                        bool isBaseColor = !backdropActive && existing.SourceBrush.Color == themeFace;
+                        if (!isBaseColor)
+                        {
+                            foundBorder = border;
+                            foundSource = existing.SourceBrush;
+                        }
+                    }
+                    else if (border.Background is SolidColorBrush scb && scb.Color.A > 0)
                     {
                         bool isBaseColor = !backdropActive && scb.Color == themeFace;
                         if (!isBaseColor)
                         {
                             foundBorder = border;
-                            foundColor = scb.Color;
+                            foundSource = scb;
                         }
                     }
                 }
@@ -536,6 +672,113 @@ namespace RetroBar
             }
 
             return foundBorder != null;
+        }
+
+        private void ApplyOrKeepBorderEdgeFade(Border border, SolidColorBrush sourceBrush, double localFadeDip, bool horizontal)
+        {
+            try
+            {
+                Rect bounds = border.TransformToAncestor(this).TransformBounds(new Rect(0, 0, border.ActualWidth, border.ActualHeight));
+
+                const double edgeToleranceDip = 2.5;
+                bool touchesInnerEdge = AppBarEdge switch
+                {
+                    AppBarEdge.Bottom => bounds.Top <= edgeToleranceDip,
+                    AppBarEdge.Top => bounds.Bottom >= ActualHeight - edgeToleranceDip,
+                    AppBarEdge.Left => bounds.Right >= ActualWidth - edgeToleranceDip,
+                    AppBarEdge.Right => bounds.Left <= edgeToleranceDip,
+                    _ => false,
+                };
+
+                if (!touchesInnerEdge)
+                {
+                    return;
+                }
+
+                double extentDip = horizontal ? border.ActualHeight : border.ActualWidth;
+                if (extentDip <= 1.0)
+                {
+                    return;
+                }
+
+                _visitedFadedBorders.Add(border);
+
+                if (_fadedBorders.TryGetValue(border, out FadedBorderState existing) &&
+                    ReferenceEquals(border.Background, existing.AppliedBrush) &&
+                    existing.SourceBrush.Color == sourceBrush.Color &&
+                    Math.Abs(existing.FadeDip - localFadeDip) < 0.05 &&
+                    Math.Abs(existing.ExtentDip - extentDip) < 0.25 &&
+                    existing.Edge == AppBarEdge)
+                {
+                    return;
+                }
+
+                LinearGradientBrush fadedBrush = CreateEdgeFadeBackgroundBrush(sourceBrush.Color, localFadeDip, extentDip, AppBarEdge);
+                _fadedBorders[border] = new FadedBorderState
+                {
+                    SourceBrush = sourceBrush,
+                    AppliedBrush = fadedBrush,
+                    FadeDip = localFadeDip,
+                    ExtentDip = extentDip,
+                    Edge = AppBarEdge,
+                };
+
+                border.SetCurrentValue(Border.BackgroundProperty, fadedBrush);
+            }
+            catch
+            { }
+        }
+
+        private static LinearGradientBrush CreateEdgeFadeBackgroundBrush(Color sourceColor, double fadeDip, double extentDip, AppBarEdge edge)
+        {
+            double fadeFraction = Math.Clamp(fadeDip / extentDip, 0.03, 0.85);
+
+            Point startPoint;
+            Point endPoint;
+            switch (edge)
+            {
+                case AppBarEdge.Top:
+                    startPoint = new Point(0, 1);
+                    endPoint = new Point(0, 0);
+                    break;
+                case AppBarEdge.Left:
+                    startPoint = new Point(1, 0);
+                    endPoint = new Point(0, 0);
+                    break;
+                case AppBarEdge.Right:
+                    startPoint = new Point(0, 0);
+                    endPoint = new Point(1, 0);
+                    break;
+                default: // Bottom
+                    startPoint = new Point(0, 0);
+                    endPoint = new Point(0, 1);
+                    break;
+            }
+
+            var brush = new LinearGradientBrush
+            {
+                StartPoint = startPoint,
+                EndPoint = endPoint,
+                MappingMode = BrushMappingMode.RelativeToBoundingBox,
+            };
+
+            const int rampSteps = 5;
+            for (int i = 0; i <= rampSteps; i++)
+            {
+                double u = (double)i / rampSteps;
+                double shaped = Math.Pow(u, 0.75);
+                double smooth = shaped * shaped * (3.0 - 2.0 * shaped);
+                byte alpha = (byte)Math.Clamp((int)Math.Round(smooth * sourceColor.A), 0, 255);
+                brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, sourceColor.R, sourceColor.G, sourceColor.B), u * fadeFraction));
+            }
+
+            if (fadeFraction < 1.0)
+            {
+                brush.GradientStops.Add(new GradientStop(sourceColor, 1.0));
+            }
+
+            brush.Freeze();
+            return brush;
         }
 
         private void TryAddHighlightSlice(Border border, Color color, double dpi, bool horizontal, double taskbarExtent)
@@ -703,6 +946,8 @@ namespace RetroBar
 
         protected override void CustomClosing()
         {
+            RestoreAllFadedBorders();
+
             _backdropWindow?.Dispose();
             _backdropWindow = null;
 
