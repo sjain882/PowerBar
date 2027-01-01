@@ -863,6 +863,27 @@
                             </CheckBox>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="{DynamicResource tray_enhancements_heading}"
+                              Margin="0,0,0,5">
+                        <StackPanel Orientation="Vertical">
+                            <CheckBox x:Name="cbRestoreTrayIconsOnExplorerRestart"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=RestoreTrayIconsOnExplorerRestart, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource restore_tray_icons_on_explorer_restart}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbCleanGhostTrayIcons"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=CleanGhostTrayIcons, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource clean_ghost_tray_icons}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbRefreshIconsAfterRdpOrDisplayChange"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=RefreshIconsAfterRdpOrDisplayChange, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource refresh_icons_after_rdp_or_display_change}" />
+                            </CheckBox>
+                            <CheckBox x:Name="cbSilentHoverTrayIconsOnStartup"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=SilentHoverTrayIconsOnStartup, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource silent_hover_tray_icons_on_startup}" />
+                            </CheckBox>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="{DynamicResource powerbar_misc_changes_heading}"
                               IsEnabled="False">
                         <StackPanel Orientation="Vertical">

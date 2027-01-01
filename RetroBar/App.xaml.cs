@@ -23,6 +23,7 @@ namespace RetroBar
         private bool _errorVisible;
         private ManagedShellLogger _logger;
         private WindowManager _windowManager;
+        private TrayEnhancementsManager _trayEnhancementsManager;
 
         private readonly DictionaryManager _dictionaryManager;
         private readonly ExplorerMonitor _explorerMonitor;
@@ -61,6 +62,8 @@ namespace RetroBar
             loadTheme();
             _windowManager = new WindowManager(_dictionaryManager, _explorerMonitor, _shellManager, _startMenuMonitor, _updater, _hotkeyManager);
             _startMenuMonitor.SetWindowManager(_windowManager);
+            _trayEnhancementsManager = new TrayEnhancementsManager(_shellManager, _windowManager, Dispatcher);
+            _explorerMonitor.ExplorerRestarted += _trayEnhancementsManager.OnExplorerRestarted;
         }
 
         private void App_OnExit(object sender, ExitEventArgs e)
@@ -146,6 +149,12 @@ namespace RetroBar
         {
             Settings.Instance.PropertyChanged -= Settings_PropertyChanged;
 
+            if (_trayEnhancementsManager != null)
+            {
+                _explorerMonitor.ExplorerRestarted -= _trayEnhancementsManager.OnExplorerRestarted;
+                _trayEnhancementsManager.Dispose();
+                _trayEnhancementsManager = null;
+            }
             _explorerMonitor.Dispose();
             _windowManager.Dispose();
             TaskbarBackdropWindow.ShutdownSharedComposition();

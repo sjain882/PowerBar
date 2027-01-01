@@ -567,6 +567,34 @@ namespace RetroBar.Utilities
             set => Set(ref _taskViewSimulateWinTab, value);
         }
 
+        private bool _restoreTrayIconsOnExplorerRestart = true;
+        public bool RestoreTrayIconsOnExplorerRestart
+        {
+            get => _restoreTrayIconsOnExplorerRestart;
+            set => Set(ref _restoreTrayIconsOnExplorerRestart, value);
+        }
+
+        private bool _cleanGhostTrayIcons = true;
+        public bool CleanGhostTrayIcons
+        {
+            get => _cleanGhostTrayIcons;
+            set => Set(ref _cleanGhostTrayIcons, value);
+        }
+
+        private bool _refreshIconsAfterRdpOrDisplayChange = true;
+        public bool RefreshIconsAfterRdpOrDisplayChange
+        {
+            get => _refreshIconsAfterRdpOrDisplayChange;
+            set => Set(ref _refreshIconsAfterRdpOrDisplayChange, value);
+        }
+
+        private bool _silentHoverTrayIconsOnStartup = true;
+        public bool SilentHoverTrayIconsOnStartup
+        {
+            get => _silentHoverTrayIconsOnStartup;
+            set => Set(ref _silentHoverTrayIconsOnStartup, value);
+        }
+
         private bool _editMode = false;
         [JsonIgnore]
         public bool EditMode

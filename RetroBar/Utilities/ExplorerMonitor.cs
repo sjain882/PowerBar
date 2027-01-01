@@ -11,12 +11,18 @@ namespace RetroBar.Utilities
     public class ExplorerMonitor : IDisposable
     {
         private ExplorerMonitorWindow _explorerMonitorWindow;
+        public event Action ExplorerRestarted;
 
         public void ExplorerMonitorStart(WindowManager windowManagerRef, ShellManager shellManager)
         {
             if (_explorerMonitorWindow != null) { return; } // Prevent multiple monitors.
 
-            _explorerMonitorWindow = new ExplorerMonitorWindow(windowManagerRef, shellManager); // Start monitoring.
+            _explorerMonitorWindow = new ExplorerMonitorWindow(this, windowManagerRef, shellManager); // Start monitoring.
+        }
+
+        private void RaiseExplorerRestarted()
+        {
+            ExplorerRestarted?.Invoke();
         }
 
         public void Dispose()
@@ -26,12 +32,14 @@ namespace RetroBar.Utilities
 
         private class ExplorerMonitorWindow : NativeWindow, IDisposable
         {
+            private readonly ExplorerMonitor _owner;
             private readonly ShellManager _shellManager;
             private readonly WindowManager _windowManagerRef;
             private static readonly int WM_TASKBARCREATEDMESSAGE = NativeMethods.RegisterWindowMessage("TaskbarCreated");
 
-            public ExplorerMonitorWindow(WindowManager windowManagerRef, ShellManager shellManager)
+            public ExplorerMonitorWindow(ExplorerMonitor owner, WindowManager windowManagerRef, ShellManager shellManager)
             {
+                _owner = owner;
                 _shellManager = shellManager;
                 _windowManagerRef = windowManagerRef;
                 CreateHandle(new CreateParams());
@@ -56,6 +64,7 @@ namespace RetroBar.Utilities
                             // Re-initialize the tasks service to prevent leftover File Explorer windows.
                             _shellManager.Tasks.Dispose();
                             _shellManager.Tasks.Initialize(true);
+                            _owner.RaiseExplorerRestarted();
                         }
                         catch (Exception ex)
                         {

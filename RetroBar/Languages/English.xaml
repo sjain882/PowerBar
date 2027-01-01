@@ -22,6 +22,11 @@
         <s:String>Round (Windows 11)</s:String>
     </x:Array>
     <s:String x:Key="task_view_simulate_wintab">Task _View: simulate Win+Tab (enable custom Task View providers)</s:String>
+    <s:String x:Key="tray_enhancements_heading">Tray icon enhancements</s:String>
+    <s:String x:Key="restore_tray_icons_on_explorer_restart">_Restore missing tray icons after Explorer restarts</s:String>
+    <s:String x:Key="clean_ghost_tray_icons">Automatically clean _ghost tray icons from exited apps</s:String>
+    <s:String x:Key="refresh_icons_after_rdp_or_display_change">Refresh blurry icons after R_DP or display changes</s:String>
+    <s:String x:Key="silent_hover_tray_icons_on_startup">Silently _hover tray icons on startup &amp; Explorer restart</s:String>
     <s:String x:Key="general_heading">General</s:String>
     <s:String x:Key="clock_heading">Clock</s:String>
     <s:String x:Key="autostart">Automatically start at _logon</s:String>
