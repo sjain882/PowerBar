@@ -686,7 +686,10 @@ namespace RetroBar.Controls
             Host?.SetTrayHost();
             if (Settings.Instance.TaskViewSimulateWinTab)
             {
-                SendWinKeyCombo(VK_TAB);
+                if (!TryToggleMacOsMissionControl())
+                {
+                    SendWinKeyCombo(VK_TAB);
+                }
             }
             else
             {
@@ -996,22 +999,46 @@ namespace RetroBar.Controls
 
         #endregion
 
-        #region Win32 SendInput for Task View / Widgets
+        #region Win32 SendInput & Custom Task View Providers
 
         private const uint INPUT_KEYBOARD = 1;
+        private const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
         private const uint KEYEVENTF_KEYUP = 0x0002;
+        private const uint MAPVK_VK_TO_VSC = 0;
         private const ushort VK_LWIN = 0x5B;
         private const ushort VK_TAB = 0x09;
         private const ushort VK_W = 0x57;
+
+        // Windhawk "macOS Gestures - Mission Control" ignores LLKHF_INJECTED Win+Tab keys,
+        // but exposes WM_APP_WIN_TAB (WM_APP + 3) on its persistent overlay window.
+        private const string MacOsMissionControlOverlayClass = "MacGesturesMissionControlOverlay";
+        private const uint WM_APP_MISSION_CONTROL_WIN_TAB = 0x8000 + 3;
+
+        private static bool TryToggleMacOsMissionControl()
+        {
+            IntPtr overlayHwnd = FindWindowW(MacOsMissionControlOverlayClass, null);
+            if (overlayHwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            GetWindowThreadProcessId(overlayHwnd, out uint pid);
+            if (pid != 0)
+            {
+                AllowSetForegroundWindow(pid);
+            }
+
+            return PostMessageW(overlayHwnd, WM_APP_MISSION_CONTROL_WIN_TAB, IntPtr.Zero, IntPtr.Zero);
+        }
 
         private static void SendWinKeyCombo(ushort key)
         {
             INPUT[] inputs =
             [
-                CreateKeyInput(VK_LWIN, 0),
+                CreateKeyInput(VK_LWIN, KEYEVENTF_EXTENDEDKEY),
                 CreateKeyInput(key, 0),
                 CreateKeyInput(key, KEYEVENTF_KEYUP),
-                CreateKeyInput(VK_LWIN, KEYEVENTF_KEYUP),
+                CreateKeyInput(VK_LWIN, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
             ];
             SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
         }
@@ -1026,7 +1053,7 @@ namespace RetroBar.Controls
                     ki = new KEYBDINPUT
                     {
                         wVk = vk,
-                        wScan = 0,
+                        wScan = (ushort)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC),
                         dwFlags = flags,
                         time = 0,
                         dwExtraInfo = IntPtr.Zero,
@@ -1081,6 +1108,21 @@ namespace RetroBar.Controls
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint SendInput(uint nInputs, [In] INPUT[] pInputs, int cbSize);
+
+        [DllImport("user32.dll")]
+        private static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
+        private static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
         #endregion
     }
