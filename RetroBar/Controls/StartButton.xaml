@@ -3,44 +3,143 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Loaded="UserControl_Loaded"
              Unloaded="UserControl_Unloaded">
-    <Grid x:Name="StartButtonGrid">
+    <Grid x:Name="StartButtonGrid"
+          ClipToBounds="False"
+          PreviewMouseLeftButtonDown="StartButtonGrid_PreviewMouseLeftButtonDown"
+          PreviewMouseMove="StartButtonGrid_PreviewMouseMove"
+          PreviewMouseLeftButtonUp="StartButtonGrid_PreviewMouseLeftButtonUp"
+          LostMouseCapture="StartButtonGrid_LostMouseCapture">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TopRow" Height="*" />
             <RowDefinition x:Name="BottomRow" Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="LeftColumn" Width="*" />
-            <ColumnDefinition x:Name="RightColumn" Width="Auto" />
+            <ColumnDefinition x:Name="Col0" Width="*" />
+            <ColumnDefinition x:Name="Col1" Width="Auto" />
+            <ColumnDefinition x:Name="Col2" Width="Auto" />
+            <ColumnDefinition x:Name="Col3" Width="Auto" />
         </Grid.ColumnDefinitions>
-        <ToggleButton Grid.Row="0"
-                      Grid.Column="0"
-                      ToolTip="{DynamicResource StartButtonTip}"
-                      Click="Start_OnClick"
-                      DragEnter="Start_DragEnter"
-                      DragLeave="Start_DragLeave"
-                      PreviewMouseLeftButtonDown="Start_OnPreviewMouseLeftButtonDown"
-                      MouseRightButtonUp="Start_OnMouseRightButtonUp"
-                      Name="Start"
-                      Style="{DynamicResource StartButton}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Image Grid.Column="0"
-                       Style="{DynamicResource StartIcon}" />
-                <TextBlock Grid.Column="1"
-                           Style="{DynamicResource StartLabel}" />
-            </Grid>
-        </ToggleButton>
-        <Button Grid.Row="0"
-                Grid.Column="1"
-                ToolTip="{DynamicResource SearchButtonTip}"
-                Click="Search_OnClick"
-                Name="Search"
-                Visibility="Collapsed"
-                Style="{DynamicResource SearchButton}">
-            <Image Style="{DynamicResource SearchIcon}" />
-        </Button>
+
+        <Grid x:Name="StartSlot"
+              Grid.Row="0"
+              Grid.Column="0"
+              RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="StartScale" />
+                    <TranslateTransform x:Name="StartTranslate" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <ToggleButton ToolTip="{DynamicResource StartButtonTip}"
+                          Click="Start_OnClick"
+                          DragEnter="Start_DragEnter"
+                          DragLeave="Start_DragLeave"
+                          PreviewMouseLeftButtonDown="Start_OnPreviewMouseLeftButtonDown"
+                          MouseRightButtonUp="Start_OnMouseRightButtonUp"
+                          Name="Start"
+                          Style="{DynamicResource StartButton}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image Grid.Column="0"
+                           Style="{DynamicResource StartIcon}" />
+                    <TextBlock Grid.Column="1"
+                               Style="{DynamicResource StartLabel}" />
+                </Grid>
+            </ToggleButton>
+            <Border x:Name="StartEditOverlay"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed"
+                    Opacity="0.22"
+                    Margin="1"
+                    CornerRadius="3"
+                    BorderThickness="1.25"
+                    BorderBrush="{DynamicResource ButtonForeground}"
+                    Background="Transparent" />
+        </Grid>
+
+        <Grid x:Name="SearchSlot"
+              Grid.Row="0"
+              Grid.Column="1"
+              RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="SearchScale" />
+                    <TranslateTransform x:Name="SearchTranslate" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Button ToolTip="{DynamicResource SearchButtonTip}"
+                    Click="Search_OnClick"
+                    Name="Search"
+                    Visibility="Collapsed"
+                    Style="{DynamicResource SearchButton}">
+                <Image Style="{DynamicResource SearchIcon}" />
+            </Button>
+            <Border x:Name="SearchEditOverlay"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed"
+                    Opacity="0.22"
+                    Margin="1"
+                    CornerRadius="3"
+                    BorderThickness="1.25"
+                    BorderBrush="{DynamicResource ButtonForeground}"
+                    Background="Transparent" />
+        </Grid>
+
+        <Grid x:Name="TaskViewSlot"
+              Grid.Row="0"
+              Grid.Column="1"
+              RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="TaskViewScale" />
+                    <TranslateTransform x:Name="TaskViewTranslate" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Button ToolTip="{DynamicResource TaskViewButtonTip}"
+                    Click="TaskView_OnClick"
+                    Name="TaskView"
+                    Style="{DynamicResource SearchButton}">
+                <Image Style="{DynamicResource TaskViewIcon}" />
+            </Button>
+            <Border x:Name="TaskViewEditOverlay"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed"
+                    Opacity="0.22"
+                    Margin="1"
+                    CornerRadius="3"
+                    BorderThickness="1.25"
+                    BorderBrush="{DynamicResource ButtonForeground}"
+                    Background="Transparent" />
+        </Grid>
+
+        <Grid x:Name="WidgetsSlot"
+              Grid.Row="1"
+              Grid.Column="1"
+              RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="WidgetsScale" />
+                    <TranslateTransform x:Name="WidgetsTranslate" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Button ToolTip="{DynamicResource WidgetsButtonTip}"
+                    Click="Widgets_OnClick"
+                    Name="Widgets"
+                    Style="{DynamicResource SearchButton}">
+                <Image Style="{DynamicResource WidgetsIcon}" />
+            </Button>
+            <Border x:Name="WidgetsEditOverlay"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed"
+                    Opacity="0.22"
+                    Margin="1"
+                    CornerRadius="3"
+                    BorderThickness="1.25"
+                    BorderBrush="{DynamicResource ButtonForeground}"
+                    Background="Transparent" />
+        </Grid>
     </Grid>
 </UserControl>

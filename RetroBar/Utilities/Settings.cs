@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace RetroBar.Utilities
 {
@@ -49,7 +50,7 @@ namespace RetroBar.Utilities
 
         private void Settings_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (_isInitializing || e.PropertyName == EffectiveThemePropertyName)
+            if (_isInitializing || e.PropertyName == EffectiveThemePropertyName || e.PropertyName == nameof(EditMode))
             {
                 return;
             }
@@ -545,6 +546,35 @@ namespace RetroBar.Utilities
             set => SetEnum(ref _searchButtonPosition, value);
         }
 
+        private List<string> _cornerButtonOrder = new List<string>();
+        public List<string> CornerButtonOrder
+        {
+            get => _cornerButtonOrder;
+            set => Set(ref _cornerButtonOrder, value ?? new List<string>());
+        }
+
+        private CornerIconStyleOption _cornerIconStyle = CornerIconStyleOption.Square;
+        public CornerIconStyleOption CornerIconStyle
+        {
+            get => _cornerIconStyle;
+            set => SetEnum(ref _cornerIconStyle, value);
+        }
+
+        private bool _taskViewSimulateWinTab = true;
+        public bool TaskViewSimulateWinTab
+        {
+            get => _taskViewSimulateWinTab;
+            set => Set(ref _taskViewSimulateWinTab, value);
+        }
+
+        private bool _editMode = false;
+        [JsonIgnore]
+        public bool EditMode
+        {
+            get => _editMode;
+            set => Set(ref _editMode, value);
+        }
+
         private string _stableRetroBarPath = "%localappdata%\\Programs\\RetroBar\\RetroBar.exe";
         public string StableRetroBarPath
         {
@@ -777,6 +807,12 @@ namespace RetroBar.Utilities
         Off,
         CrossfadeSelf,
         BleedIntoOverhang
+    }
+
+    public enum CornerIconStyleOption
+    {
+        Square,
+        Round
     }
     #endregion
 

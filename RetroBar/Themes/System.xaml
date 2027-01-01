@@ -1,6 +1,7 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:system="clr-namespace:System;assembly=mscorlib">
+                    xmlns:system="clr-namespace:System;assembly=mscorlib"
+                    xmlns:utilities="clr-namespace:RetroBar.Utilities">
 
     <system:Double x:Key="TaskbarHeight">28</system:Double>
     <system:Double x:Key="TaskbarRowHeight">25</system:Double>
@@ -42,6 +43,116 @@
                              Thickness="1.5"
                              StartLineCap="Round"
                              EndLineCap="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- Task View icon: slightly squarer Windows 10 style (default) -->
+    <DrawingImage x:Key="TaskViewIconImageSquare">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 L 16,0 L 16,16 L 0,16 Z" />
+                <GeometryDrawing Geometry="M 4.8,10.8 L 2.05,10.8 A 0.35,0.35 0 0 1 1.7,10.45 L 1.7,2.85 A 0.35,0.35 0 0 1 2.05,2.5 L 11.15,2.5 A 0.35,0.35 0 0 1 11.5,2.85 L 11.5,5.3">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.35"
+                             StartLineCap="Flat"
+                             EndLineCap="Flat"
+                             LineJoin="Miter" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 5.15,5.5 L 14.15,5.5 A 0.35,0.35 0 0 1 14.5,5.85 L 14.5,13.15 A 0.35,0.35 0 0 1 14.15,13.5 L 5.15,13.5 A 0.35,0.35 0 0 1 4.8,13.15 L 4.8,5.85 A 0.35,0.35 0 0 1 5.15,5.5 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.35"
+                             LineJoin="Miter" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- Task View icon: rounder Windows 11 style -->
+    <DrawingImage x:Key="TaskViewIconImageRound">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 L 16,0 L 16,16 L 0,16 Z" />
+                <GeometryDrawing Geometry="M 4.8,10.8 L 2.7,10.8 A 1.2,1.2 0 0 1 1.5,9.6 L 1.5,3.7 A 1.2,1.2 0 0 1 2.7,2.5 L 10.3,2.5 A 1.2,1.2 0 0 1 11.5,3.7 L 11.5,5.2">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.4"
+                             StartLineCap="Round"
+                             EndLineCap="Round"
+                             LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 6.0,5.5 L 13.3,5.5 A 1.2,1.2 0 0 1 14.5,6.7 L 14.5,12.3 A 1.2,1.2 0 0 1 13.3,13.5 L 6.0,13.5 A 1.2,1.2 0 0 1 4.8,12.3 L 4.8,6.7 A 1.2,1.2 0 0 1 6.0,5.5 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.4"
+                             LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- Widgets icon: slightly squarer Windows 10 style (default) -->
+    <DrawingImage x:Key="WidgetsIconImageSquare">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 L 16,0 L 16,16 L 0,16 Z" />
+                <GeometryDrawing Geometry="M 2.1,2.0 L 6.6,2.0 A 0.3,0.3 0 0 1 6.9,2.3 L 6.9,13.7 A 0.3,0.3 0 0 1 6.6,14.0 L 2.1,14.0 A 0.3,0.3 0 0 1 1.8,13.7 L 1.8,2.3 A 0.3,0.3 0 0 1 2.1,2.0 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.35"
+                             LineJoin="Miter" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 9.4,2.0 L 13.9,2.0 A 0.3,0.3 0 0 1 14.2,2.3 L 14.2,6.8 A 0.3,0.3 0 0 1 13.9,7.1 L 9.4,7.1 A 0.3,0.3 0 0 1 9.1,6.8 L 9.1,2.3 A 0.3,0.3 0 0 1 9.4,2.0 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.35"
+                             LineJoin="Miter" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 9.4,8.9 L 13.9,8.9 A 0.3,0.3 0 0 1 14.2,9.2 L 14.2,13.7 A 0.3,0.3 0 0 1 13.9,14.0 L 9.4,14.0 A 0.3,0.3 0 0 1 9.1,13.7 L 9.1,9.2 A 0.3,0.3 0 0 1 9.4,8.9 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.35"
+                             LineJoin="Miter" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+
+    <!-- Widgets icon: rounder Windows 11 style -->
+    <DrawingImage x:Key="WidgetsIconImageRound">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 L 16,0 L 16,16 L 0,16 Z" />
+                <GeometryDrawing Geometry="M 2.9,2.0 L 5.8,2.0 A 1.1,1.1 0 0 1 6.9,3.1 L 6.9,12.9 A 1.1,1.1 0 0 1 5.8,14.0 L 2.9,14.0 A 1.1,1.1 0 0 1 1.8,12.9 L 1.8,3.1 A 1.1,1.1 0 0 1 2.9,2.0 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.4"
+                             LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 10.2,2.0 L 13.1,2.0 A 1.1,1.1 0 0 1 14.2,3.1 L 14.2,6.0 A 1.1,1.1 0 0 1 13.1,7.1 L 10.2,7.1 A 1.1,1.1 0 0 1 9.1,6.0 L 9.1,3.1 A 1.1,1.1 0 0 1 10.2,2.0 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.4"
+                             LineJoin="Round" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 10.2,8.9 L 13.1,8.9 A 1.1,1.1 0 0 1 14.2,10.0 L 14.2,12.9 A 1.1,1.1 0 0 1 13.1,14.0 L 10.2,14.0 A 1.1,1.1 0 0 1 9.1,12.9 L 9.1,10.0 A 1.1,1.1 0 0 1 10.2,8.9 Z">
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="{DynamicResource ButtonForeground}"
+                             Thickness="1.4"
+                             LineJoin="Round" />
                     </GeometryDrawing.Pen>
                 </GeometryDrawing>
             </DrawingGroup>
@@ -610,6 +721,8 @@
 
     <ToolTip x:Key="StartButtonTip" Content="{DynamicResource start_button_tip}" />
     <ToolTip x:Key="SearchButtonTip" Content="{DynamicResource search_button_tip}" />
+    <ToolTip x:Key="TaskViewButtonTip" Content="{DynamicResource task_view_button_tip}" />
+    <ToolTip x:Key="WidgetsButtonTip" Content="{DynamicResource widgets_button_tip}" />
     <ToolTip x:Key="ShowDesktopButtonTip" Content="{DynamicResource show_desktop_tip}" />
     <Style TargetType="MenuItem"
            x:Key="ShowDesktopItem">
@@ -936,6 +1049,50 @@
                 Value="HighQuality" />
         <Setter Property="Source"
                 Value="{DynamicResource SearchIconImage}" />
+    </Style>
+
+    <Style TargetType="Image"
+           x:Key="TaskViewIcon"
+           BasedOn="{StaticResource TaskIcon}">
+        <Setter Property="Width"
+                Value="15" />
+        <Setter Property="Height"
+                Value="15" />
+        <Setter Property="Margin"
+                Value="0" />
+        <Setter Property="RenderOptions.BitmapScalingMode"
+                Value="HighQuality" />
+        <Setter Property="Source"
+                Value="{DynamicResource TaskViewIconImageSquare}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=CornerIconStyle}"
+                         Value="{x:Static utilities:CornerIconStyleOption.Round}">
+                <Setter Property="Source"
+                        Value="{DynamicResource TaskViewIconImageRound}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="Image"
+           x:Key="WidgetsIcon"
+           BasedOn="{StaticResource TaskIcon}">
+        <Setter Property="Width"
+                Value="15" />
+        <Setter Property="Height"
+                Value="15" />
+        <Setter Property="Margin"
+                Value="0" />
+        <Setter Property="RenderOptions.BitmapScalingMode"
+                Value="HighQuality" />
+        <Setter Property="Source"
+                Value="{DynamicResource WidgetsIconImageSquare}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Source={x:Static utilities:Settings.Instance}, Path=CornerIconStyle}"
+                         Value="{x:Static utilities:CornerIconStyleOption.Round}">
+                <Setter Property="Source"
+                        Value="{DynamicResource WidgetsIconImageRound}" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style TargetType="Image"

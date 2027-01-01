@@ -487,6 +487,14 @@ namespace RetroBar
             }
         }
 
+        private void CboCornerIconStyle_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (cboCornerIconStyle.SelectedItem == null)
+            {
+                cboCornerIconStyle.SelectedValue = cboCornerIconStyle.Items[(int)Settings.Instance.CornerIconStyle];
+            }
+        }
+
         private void CboEdgeSelect_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             if (cboEdgeSelect.SelectedItem == null)

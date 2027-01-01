@@ -844,6 +844,25 @@
                             </UniformGrid>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="{DynamicResource corner_buttons_heading}"
+                              Margin="0,0,0,5">
+                        <StackPanel Orientation="Vertical">
+                            <DockPanel>
+                                <Label VerticalAlignment="Center"
+                                       Target="{Binding ElementName=cboCornerIconStyle}">
+                                    <AccessText Text="{DynamicResource corner_icon_style_text}" />
+                                </Label>
+                                <ComboBox x:Name="cboCornerIconStyle"
+                                          ItemsSource="{DynamicResource corner_icon_style_values}"
+                                          SelectedIndex="{Binding Source={x:Static Settings:Settings.Instance}, Path=CornerIconStyle, UpdateSourceTrigger=PropertyChanged, Converter={StaticResource enumConverter}}"
+                                          SelectionChanged="CboCornerIconStyle_SelectionChanged" />
+                            </DockPanel>
+                            <CheckBox x:Name="cbTaskViewSimulateWinTab"
+                                      IsChecked="{Binding Source={x:Static Settings:Settings.Instance}, Path=TaskViewSimulateWinTab, UpdateSourceTrigger=PropertyChanged}">
+                                <Label Content="{DynamicResource task_view_simulate_wintab}" />
+                            </CheckBox>
+                        </StackPanel>
+                    </GroupBox>
                     <GroupBox Header="{DynamicResource powerbar_misc_changes_heading}"
                               IsEnabled="False">
                         <StackPanel Orientation="Vertical">
@@ -852,6 +871,9 @@
                             </CheckBox>
                             <CheckBox IsChecked="True">
                                 <Label Content="{DynamicResource move_properties_to_bottom}" />
+                            </CheckBox>
+                            <CheckBox IsChecked="True">
+                                <Label Content="{DynamicResource inline_edit_mode_feature}" />
                             </CheckBox>
                         </StackPanel>
                     </GroupBox>

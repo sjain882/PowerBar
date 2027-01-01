@@ -15,6 +15,13 @@
     <s:String x:Key="backdrop_heading">Background material</s:String>
     <s:String x:Key="stable_nightly_heading">Stable/Nightly</s:String>
     <s:String x:Key="powerbar_misc_changes_heading">Included changes</s:String>
+    <s:String x:Key="corner_buttons_heading">Corner buttons</s:String>
+    <s:String x:Key="corner_icon_style_text">Corner _icon style:</s:String>
+    <x:Array x:Key="corner_icon_style_values" Type="s:String">
+        <s:String>Square (Windows 10)</s:String>
+        <s:String>Round (Windows 11)</s:String>
+    </x:Array>
+    <s:String x:Key="task_view_simulate_wintab">Task _View: simulate Win+Tab (enable custom Task View providers)</s:String>
     <s:String x:Key="general_heading">General</s:String>
     <s:String x:Key="clock_heading">Clock</s:String>
     <s:String x:Key="autostart">Automatically start at _logon</s:String>
@@ -140,6 +147,7 @@
     <s:String x:Key="show_exit_menu_item">Show E_xit option in right-click menu</s:String>
     <s:String x:Key="show_restart_menu_item">Show Restart option in right-click menu</s:String>
     <s:String x:Key="move_properties_to_bottom">Move Properties option to bottom of right-click menu</s:String>
+    <s:String x:Key="inline_edit_mode_feature">Inline edit mode for various components</s:String>
     <s:String x:Key="stable_retrobar_path">_Stable RetroBar path:</s:String>
     <s:String x:Key="nightly_retrobar_path">_Nightly RetroBar path:</s:String>
     <s:String x:Key="switch_to_stable">Switch to Stable</s:String>
@@ -184,6 +192,8 @@
     <s:String x:Key="start_button_tip">Click here to begin</s:String>
     <s:String x:Key="start_button_tip_vista">Start</s:String>
     <s:String x:Key="search_button_tip">Search</s:String>
+    <s:String x:Key="task_view_button_tip">Task View</s:String>
+    <s:String x:Key="widgets_button_tip">Widgets</s:String>
 
     <s:String x:Key="retrobar_title">RetroBar Taskbar</s:String>
     <s:String x:Key="toolbars">_Toolbars</s:String>
@@ -206,6 +216,7 @@
     <s:String x:Key="restart_retrobar">Rest_art RetroBar</s:String>
     <s:String x:Key="customize_notifications_menu">_Customize Notifications...</s:String>
     <s:String x:Key="lock_taskbar_menu">_Lock the Taskbar</s:String>
+    <s:String x:Key="edit_mode_menu">Edit _mode</s:String>
 
     <s:String x:Key="show_desktop_tip_95">Surface/Restore Desktop</s:String>
     <s:String x:Key="show_desktop_tip">Show Desktop</s:String>
