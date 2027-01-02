@@ -5,9 +5,11 @@
              Unloaded="UserControl_Unloaded">
     <Grid x:Name="StartButtonGrid"
           ClipToBounds="False"
+          Background="Transparent"
           PreviewMouseLeftButtonDown="StartButtonGrid_PreviewMouseLeftButtonDown"
           PreviewMouseMove="StartButtonGrid_PreviewMouseMove"
           PreviewMouseLeftButtonUp="StartButtonGrid_PreviewMouseLeftButtonUp"
+          MouseLeave="StartButtonGrid_MouseLeave"
           LostMouseCapture="StartButtonGrid_LostMouseCapture">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TopRow" Height="*" />
@@ -19,6 +21,56 @@
             <ColumnDefinition x:Name="Col2" Width="Auto" />
             <ColumnDefinition x:Name="Col3" Width="Auto" />
         </Grid.ColumnDefinitions>
+
+        <!-- Subtle empty-cell guides shown only in Edit Mode -->
+        <Rectangle x:Name="EmptyGuide0"
+                   Grid.Row="0" Grid.Column="0"
+                   Panel.ZIndex="-1"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Margin="2"
+                   RadiusX="3" RadiusY="3"
+                   StrokeThickness="1"
+                   StrokeDashArray="2.5,2.5"
+                   Opacity="0.34"
+                   Stroke="{DynamicResource ButtonForeground}"
+                   Fill="Transparent" />
+        <Rectangle x:Name="EmptyGuide1"
+                   Grid.Row="1" Grid.Column="0"
+                   Panel.ZIndex="-1"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Margin="2"
+                   RadiusX="3" RadiusY="3"
+                   StrokeThickness="1"
+                   StrokeDashArray="2.5,2.5"
+                   Opacity="0.34"
+                   Stroke="{DynamicResource ButtonForeground}"
+                   Fill="Transparent" />
+        <Rectangle x:Name="EmptyGuide2"
+                   Grid.Row="0" Grid.Column="1"
+                   Panel.ZIndex="-1"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Margin="2"
+                   RadiusX="3" RadiusY="3"
+                   StrokeThickness="1"
+                   StrokeDashArray="2.5,2.5"
+                   Opacity="0.34"
+                   Stroke="{DynamicResource ButtonForeground}"
+                   Fill="Transparent" />
+        <Rectangle x:Name="EmptyGuide3"
+                   Grid.Row="1" Grid.Column="1"
+                   Panel.ZIndex="-1"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"
+                   Margin="2"
+                   RadiusX="3" RadiusY="3"
+                   StrokeThickness="1"
+                   StrokeDashArray="2.5,2.5"
+                   Opacity="0.34"
+                   Stroke="{DynamicResource ButtonForeground}"
+                   Fill="Transparent" />
 
         <Grid x:Name="StartSlot"
               Grid.Row="0"
@@ -141,5 +193,47 @@
                     BorderBrush="{DynamicResource ButtonForeground}"
                     Background="Transparent" />
         </Grid>
+
+        <!-- Drop target highlight when dragging a button in from the shelf -->
+        <Border x:Name="DropPreviewBorder"
+                Grid.Row="0"
+                Grid.Column="0"
+                Panel.ZIndex="140"
+                IsHitTestVisible="False"
+                Visibility="Collapsed"
+                Margin="1.5"
+                CornerRadius="4"
+                BorderThickness="1.75"
+                BorderBrush="#FF60CDFF"
+                Background="#3060CDFF"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="DropPreviewScale" />
+                    <TranslateTransform x:Name="DropPreviewTranslate" />
+                </TransformGroup>
+            </Border.RenderTransform>
+        </Border>
+
+        <!-- Live resize edge indicator & live resize bounds preview -->
+        <Canvas x:Name="EditAdornerCanvas"
+                Grid.Row="0"
+                Grid.Column="0"
+                Grid.RowSpan="2"
+                Grid.ColumnSpan="4"
+                Panel.ZIndex="160"
+                IsHitTestVisible="False"
+                ClipToBounds="False">
+            <Border x:Name="ResizeEdgeCue"
+                    Visibility="Collapsed"
+                    CornerRadius="1.5"
+                    Background="#E860CDFF" />
+            <Border x:Name="ResizeLiveOutline"
+                    Visibility="Collapsed"
+                    CornerRadius="4"
+                    BorderThickness="1.75"
+                    BorderBrush="#E860CDFF"
+                    Background="#2260CDFF" />
+        </Canvas>
     </Grid>
 </UserControl>

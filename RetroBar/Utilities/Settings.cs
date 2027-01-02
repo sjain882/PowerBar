@@ -553,6 +553,13 @@ namespace RetroBar.Utilities
             set => Set(ref _cornerButtonOrder, value ?? new List<string>());
         }
 
+        private List<CornerButtonLayoutItem> _cornerButtonLayout = new List<CornerButtonLayoutItem>();
+        public List<CornerButtonLayoutItem> CornerButtonLayout
+        {
+            get => _cornerButtonLayout;
+            set => Set(ref _cornerButtonLayout, value ?? new List<CornerButtonLayoutItem>());
+        }
+
         private CornerIconStyleOption _cornerIconStyle = CornerIconStyleOption.Square;
         public CornerIconStyleOption CornerIconStyle
         {

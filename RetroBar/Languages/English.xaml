@@ -199,6 +199,12 @@
     <s:String x:Key="search_button_tip">Search</s:String>
     <s:String x:Key="task_view_button_tip">Task View</s:String>
     <s:String x:Key="widgets_button_tip">Widgets</s:String>
+    <s:String x:Key="corner_shelf_title">Corner buttons</s:String>
+    <s:String x:Key="corner_shelf_reset">Reset</s:String>
+    <s:String x:Key="corner_shelf_done">Done</s:String>
+    <s:String x:Key="corner_shelf_empty_hint">Drag a button here to remove, or drag edges to resize</s:String>
+    <s:String x:Key="corner_shelf_drop_remove">Drop to remove</s:String>
+    <s:String x:Key="corner_shelf_keep_one">Keep at least one button</s:String>
 
     <s:String x:Key="retrobar_title">RetroBar Taskbar</s:String>
     <s:String x:Key="toolbars">_Toolbars</s:String>
